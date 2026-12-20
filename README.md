@@ -1,38 +1,64 @@
-# Jassar Cashier — شاي جسار
+# شاي جسار — نظام الكاشير · Jassar Cashier
 
-A tablet point-of-sale ordering interface for **Shay Jassar (شاي جسار)** café — a self-contained, interactive **RTL Arabic** preview.
+نظام كاشير مستقل لمقهى **شاي جسار** — عربي RTL، يعمل بدون إنترنت وبدون أي خطوة بناء (vanilla HTML/CSS/JS).
 
-![Jassar Cashier — home](screenshot.png)
+Standalone point-of-sale for **Shay Jassar** café — Arabic RTL, offline-first, zero build step.
 
-## Features
+## المزايا · Features
 
-- **Quick-access strip** — best sellers one tap away
-- **Category grid** — أنواع الشاي · مشروبات مختصة · البراد والمقبلات · بف · الإضافات
-- **Item cards** — real product photos + prices with the ⃁ Saudi riyal sign
-- **Variant picker** — bottom sheet with serving/size options (قزاز / ورق · كبير / وسط / صغير)
-- **Cart rail** — live totals, quantity steppers, table selector + dine-in toggle
-- **Search** — filter the menu by name
-- **On-brand** — Jassar palette, Aref Ruqaa / Cairo type, Riyal Sign glyph
+- **قائمة كاملة** — 25 عنصرًا، 5 فئات، وصول سريع، بحث، خيارات (قزاز/ورق)، إضافات مجانية
+- **سلة محفوظة** — تُمسح تلقائيًا عند إعادة التحميل (localStorage)
+- **ضريبة القيمة المضافة 15%** — حساب شامل/منفصل، دقيقة حتى هللة واحدة (بلا انحراف)
+- **الدفع** — نقدًا (مع حساب الباقي)، شبكة (مدى)، تقسيم
+- **فاتورة** — معاينة + طباعة حرارية 58/80mm (ESC/POS)
+- **تقرير الوردية (Z)** — عدد الطلبات، الإجمالي، الضريبة، حسب طريقة الدفع، الأكثر مبيعًا
+- **سجل الطلبات** — آخر 50 طلبًا، إعادة فتح الفاتورة
+- **إعدادات** — اسم المحل، بيانات الضريبة، شامل/منفصل، تذييل الفاتورة
+- **ترقيم تلقائي** — طلب رقم #0001 تصاعدي يوميًا
+- **أوفلاين أولًا** — كل شيء في المتصفح؛ لا خادم، لا تتبع
 
-## Run it
+## التشغيل · Run
 
-No build step, no dependencies. Open `index.html` directly in a browser, or serve it:
+افتح `index.html` مباشرة (يعمل من `file://`)، أو زرّ نسخة GitHub Pages:
+<https://kromoscopeos.github.io/jassar-cashier/>
 
-```bash
-python -m http.server 8080
-# → http://localhost:8080
+لا يوجد خادم ولا تثبيت — افتح واستخدم.
+
+## البنية · Structure
+
+```
+index.html          shell (RTL layout, mounts modules)
+fonts.css           @font-face (Aref Ruqaa, Cairo, Riyal Sign ⃁)
+css/app.css         main styles + brand tokens
+css/modals.css      payment / receipt / report / settings modals
+css/print.css       thermal receipt + Z-report print stylesheet (58/80mm)
+js/data.js          JC.DATA — menu, categories, cafe info, defaults
+js/vat.js           JC.vat — VAT engine (inclusive/exclusive, penny-safe)
+js/store.js         JC.store — localStorage persistence (cart, orders, settings, seq)
+js/receipt.js       JC.receipt — receipt preview + print
+js/payment.js       JC.payment — payment modal (cash/card/split)
+js/report.js        JC.report — Z-report, order history, settings modals
+js/app.js           main wiring (menu, cart, checkout flow, clock, rail nav)
+tests/              node unit tests (vat, store) + playwright E2E (itest2.py)
+assets/             images (webp) + fonts (woff2 subsets)
 ```
 
-## Data & artwork
+كل وحدة IIFE تركّب نفسها على النطاق العام الواحد `JC` — بلا ES modules، بلا CDN،
+بلا أي اعتماديات خارجية. الترتيب في `index.html` هو ترتيب التبعية.
 
-Menu names, prices, and imagery come from the [jassar-menu](https://github.com/kromoscopeos/jassar-menu) project. Prices are the genuine menu prices (قزاز / ورق × كبير / وسط / صغير where applicable) — nothing is invented.
+## الاختبارات · Tests
 
-## Tech
+```bash
+node tests/vat.test.js        # 68 assertion — VAT engine
+node tests/store.test.js      # 101 assertion — persistence
+python tests/itest2.py        # 43-check E2E (playwright + chromium, http server)
+```
 
-- One self-contained `index.html` — HTML + CSS + vanilla JS, no framework, no build
-- Local WOFF2 font subsets (`fonts.css`) — renders fully offline
-- RTL-first, tablet-oriented layout
+## ملاحظات امتثال · Compliance notes
 
----
+- الرموز النقدية تستخدم علامة الريال السعودي الرسمية ⃁ (U+20C1) وفق متطلبات ساما.
+- النظام يولّد فواتير بالضريبة ونسبها؛ **التكامل مع منصة الفوترة الإلكترونية (ZATCA Phase 2 / QR + clearance)** غير مشمول — يحتاج ربطًا بخدمة معتمدة (ERPNext/Frappe أو بوابة ZATCA معتمدة) كمرحلة تالية.
 
-> Demo / preview build — not a production payment system.
+## الرخصة · License
+
+MIT — see `LICENSE`.

@@ -1,0 +1,229 @@
+/* css/modals.css — shared modal chrome + payment / Z-report / history / settings (Agent C) */
+/* Tokens (--plum, --cream, --paper, --line, fonts…) come from app.css :root — always var(...). */
+:root{--jc-danger:#a4443e} /* local token for the cash-shortfall red (matches app.css .cl-remove hover) */
+
+/* ============ shared chrome ============ */
+.jc-modal{
+  position:fixed;inset:0;z-index:70;
+  background:rgba(72,41,50,.42);
+  display:flex;align-items:center;justify-content:center;
+  padding:18px;
+  opacity:0;pointer-events:none;
+  transition:opacity .18s ease;
+}
+.jc-modal.open{opacity:1;pointer-events:auto}
+
+.jc-modal-card{
+  background:var(--paper);
+  direction:rtl;
+  width:min(430px,92vw);
+  max-height:min(86vh,720px);
+  border-radius:18px;
+  box-shadow:0 -8px 40px rgba(72,41,50,.25),var(--shadow);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  transform:translateY(18px) scale(.985);
+  transition:transform .2s ease;
+}
+.jc-modal.open .jc-modal-card{transform:none}
+
+.jc-modal-head{
+  display:flex;align-items:center;gap:10px;
+  padding:16px 18px 12px;
+  border-bottom:1px solid var(--line-soft);
+  flex:none;
+}
+.jc-modal-title,.jc-modal-head h1,.jc-modal-head h2,.jc-modal-head h3{
+  font-family:var(--font-display);font-weight:700;font-size:1.15rem;color:var(--plum);
+  flex:1;text-align:center;margin:0;
+}
+.jc-modal-x,.jc-modal-head .jc-modal-close{
+  flex:none;width:32px;height:32px;border-radius:10px;
+  display:grid;place-items:center;
+  color:var(--muted);font-size:.95rem;line-height:1;
+  background:var(--cream);border:1px solid var(--line);
+  transition:background .12s,color .12s;
+}
+.jc-modal-x:hover,.jc-modal-head .jc-modal-close:hover{background:var(--cream-2);color:var(--plum)}
+
+.jc-modal-body{
+  padding:16px 18px;
+  overflow-y:auto;
+  display:flex;flex-direction:column;gap:10px;
+}
+.jc-modal-foot{
+  display:flex;align-items:center;gap:10px;
+  padding:12px 18px 16px;
+  border-top:1px solid var(--line-soft);
+  flex:none;
+}
+.jc-modal-foot .jc-btn,.jc-modal-foot .jc-btn-primary{flex:1}
+
+/* buttons */
+.jc-btn{
+  background:var(--cream);color:var(--plum);
+  border:1px solid var(--line);border-radius:12px;
+  padding:12px 16px;font-family:inherit;font-size:.92rem;font-weight:700;
+  transition:background .12s,transform .1s;
+}
+.jc-btn:hover{background:var(--cream-2)}
+.jc-btn:active{transform:scale(.99)}
+
+.jc-btn-primary{
+  background:var(--plum);color:var(--cream);
+  border:none;border-radius:12px;
+  padding:13px 16px;font-family:inherit;font-size:1rem;font-weight:800;
+  transition:background .15s,transform .1s;
+}
+.jc-btn-primary:hover{background:var(--plum-deep)}
+.jc-btn-primary:active{transform:scale(.99)}
+.jc-btn-primary:disabled{
+  background:var(--tan);color:rgba(246,241,232,.75);
+  cursor:not-allowed;transform:none;
+}
+
+.jc-btn-ghost{
+  background:none;border:none;color:var(--muted);
+  font-family:inherit;font-size:.88rem;font-weight:700;
+  padding:10px 12px;border-radius:10px;
+}
+.jc-btn-ghost:hover{color:var(--plum);background:var(--cream)}
+
+/* chips */
+.jc-chip{
+  background:var(--cream);color:var(--plum);
+  border:1.5px solid var(--line);border-radius:999px;
+  padding:9px 16px;font-family:inherit;font-size:.86rem;font-weight:700;
+  transition:border-color .12s,background .12s,transform .1s;
+}
+.jc-chip:hover{border-color:var(--camel);background:var(--cream-2)}
+.jc-chip:active{transform:scale(.97)}
+.jc-chip[aria-pressed="true"]{
+  background:var(--plum);color:var(--cream);border-color:var(--plum);
+}
+.jc-chip[aria-pressed="true"]:hover{background:var(--plum-deep)}
+
+/* fields + inputs */
+.jc-field{display:flex;flex-direction:column;gap:5px}
+.jc-field>label{font-size:.78rem;font-weight:700;color:var(--mauve)}
+.jc-input{
+  background:var(--cream);border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;
+  font-family:inherit;font-size:.95rem;color:var(--plum);
+  outline:none;width:100%;
+  transition:border-color .12s,background .12s;
+}
+.jc-input::placeholder{color:var(--muted)}
+.jc-input:focus{border-color:var(--camel);background:var(--paper)}
+input.jc-input.num{text-align:center;font-weight:700}
+
+/* separator */
+.jc-sep{border:none;border-top:1px dashed var(--line);margin:4px 0;flex:none}
+
+/* lists */
+.jc-list{display:flex;flex-direction:column;gap:8px}
+.jc-list-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--cream);border:1px solid var(--line-soft);
+  border-radius:var(--radius-sm);padding:10px 12px;
+  font-family:inherit;font-size:.86rem;color:var(--plum);font-weight:600;
+  text-align:start;width:100%;
+}
+button.jc-list-item{cursor:pointer;transition:border-color .12s,background .12s}
+button.jc-list-item:hover{border-color:var(--tan);background:var(--cream-2)}
+.jc-list-item .num{font-weight:800;color:var(--camel-ink);flex:none}
+
+/* key/value rows */
+.jc-kv{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  font-size:.88rem;color:var(--mauve);font-weight:600;
+}
+.jc-kv .num{font-weight:800;color:var(--plum);font-size:.92rem}
+
+/* ============ payment modal (js/payment.js) ============ */
+.jc-pay-total{
+  text-align:center;font-size:1.7rem;font-weight:800;color:var(--camel-ink);
+  padding:6px 0 2px;
+}
+.jc-pay-note{
+  text-align:center;font-size:.78rem;color:var(--muted);font-weight:600;
+  margin-bottom:6px;
+}
+.jc-pay-methods{
+  display:flex;gap:8px;justify-content:center;flex-wrap:wrap;
+  padding:4px 0 10px;
+}
+.jc-pay-method{min-width:96px}
+.jc-pay-panel{display:flex;flex-direction:column;gap:10px}
+.jc-pay-panel[hidden]{display:none}
+.jc-pay-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.jc-pay-chips .jc-chip{padding:8px 14px;font-size:.84rem}
+.jc-pay-live{
+  background:var(--cream);border:1px dashed var(--line);
+  border-radius:var(--radius-sm);padding:10px 14px;
+}
+.jc-kv.jc-pay-live{color:var(--plum);font-weight:700}
+.jc-pay-live.short{border-color:var(--jc-danger);background:rgba(164,68,62,.06)}
+.jc-pay-live.short #payCashLiveLabel{color:var(--jc-danger)}
+.jc-pay-live.short .num{color:var(--jc-danger)}
+.jc-pay-cardnote{
+  text-align:center;font-size:.86rem;color:var(--mauve);font-weight:600;
+  background:var(--cream);border:1px dashed var(--line);
+  border-radius:var(--radius-sm);padding:14px;
+}
+.jc-pay-split-input{padding-top:2px}
+
+/* ============ Z-report modal (js/report.js — openZ) ============ */
+.jc-z-period{
+  text-align:center;font-size:.76rem;color:var(--muted);font-weight:600;
+  background:var(--cream);border:1px solid var(--line-soft);
+  border-radius:999px;padding:6px 12px;align-self:center;
+}
+.jc-z-sec,.jc-set-head{
+  font-family:var(--font-display);font-weight:700;font-size:.95rem;color:var(--plum);
+  margin-top:4px;
+}
+.jc-z-item{font-weight:600}
+.jc-z-empty,.jc-hist-empty{
+  text-align:center;color:var(--muted);font-size:.85rem;font-weight:600;
+  padding:18px 8px;
+}
+
+/* ============ history modal (js/report.js — openHistory) ============ */
+.jc-hist-list{max-height:52vh;overflow-y:auto;padding-inline-end:2px}
+.jc-hist-item{align-items:center}
+.jc-hist-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.jc-hist-no{font-weight:800;color:var(--plum);font-size:.9rem}
+.jc-hist-meta{font-size:.72rem;color:var(--muted);font-weight:600}
+.jc-hist-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.jc-hist-amt{font-weight:800;color:var(--camel-ink);font-size:.88rem}
+.jc-hist-method{
+  font-size:.68rem;font-weight:700;color:var(--mauve);
+  background:var(--paper);border:1px solid var(--line);
+  border-radius:999px;padding:2px 8px;
+}
+
+/* ============ settings modal (js/report.js — openSettings) ============ */
+.jc-set-group{
+  display:flex;flex-direction:column;gap:10px;
+  background:var(--cream);border:1px solid var(--line-soft);
+  border-radius:var(--radius);padding:12px 14px;
+}
+.jc-set-check{
+  display:flex;align-items:center;gap:9px;
+  font-size:.85rem;font-weight:700;color:var(--plum);cursor:pointer;
+}
+.jc-set-check input[type="checkbox"]{
+  width:18px;height:18px;accent-color:var(--plum);cursor:pointer;flex:none;
+}
+
+/* ============ motion / responsive ============ */
+@media (prefers-reduced-motion:reduce){
+  .jc-modal,.jc-modal-card{transition:none}
+  .jc-modal-card{transform:none}
+}
+@media (max-width:480px){
+  .jc-modal{padding:10px}
+  .jc-modal-card{width:100%;max-height:92vh}
+  .jc-pay-total{font-size:1.45rem}
+}
