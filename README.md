@@ -51,7 +51,7 @@ assets/             images (webp) + fonts (woff2 subsets)
 ```bash
 node tests/vat.test.js        # 68 assertion — VAT engine
 node tests/store.test.js      # 101 assertion — persistence
-python tests/itest2.py        # 43-check E2E (playwright + chromium, http server)
+python tests/itest2.py        # 42-check E2E (playwright + chromium, http server)
 ```
 
 ## ملاحظات امتثال · Compliance notes
