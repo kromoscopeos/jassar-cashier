@@ -1,5 +1,7 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>شاي جسار</title><style>body{font-family:system-ui;background:#f3ede1;color:#2d2a24;max-width:720px;margin:24px auto;padding:0 16px}input,select,button{font:inherit;padding:9px;margin:4px 0;border:1px solid #bbae94;border-radius:8px}button{cursor:pointer}table{width:100%;border-collapse:collapse}td{padding:6px;border-bottom:1px solid #d8cdb5}.p{width:80px}</style>
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>شاي جسار</title>
+<link rel="stylesheet" href="/server/pages.css">
 <h2>دخول كاشير شاي جسار</h2>
 <form id="f"><select id="n"><option value="cashier">كاشير</option><option value="admin">مدير</option></select>
-<input id="p" type="password" placeholder="كلمة المرور" required> <button>دخول</button></form><p id="e"></p>
-<script>f.onsubmit=async ev=>{ev.preventDefault();const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n.value,password:p.value})});if(r.ok)location='/';else e.textContent=r.status===429?'محاولات كثيرة، انتظر 5 دقائق':'كلمة المرور غير صحيحة'}</script>
+<input id="p" type="password" placeholder="كلمة المرور" required>
+<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="رمز التحقق (٦ أرقام)" hidden> <button>دخول</button></form><p id="e"></p>
+<script src="/server/login.js"></script>

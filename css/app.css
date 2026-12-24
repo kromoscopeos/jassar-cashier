@@ -369,3 +369,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .foot-row.vat-row .num{color:var(--camel-ink);font-weight:700}
 .foot-row[hidden]{display:none}
 .cart-foot[hidden]{display:none}
+/* Phase 0 CSP (style-src 'self'): classes replacing inline style attributes */
+#tableSel{border:none;background:none;font:inherit;color:inherit;cursor:pointer;outline:none}
+.qc-price.muted,.item-price.muted,.cl-price.muted{color:var(--muted)}
+.grid-empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px}

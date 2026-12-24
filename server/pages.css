@@ -1,0 +1,9 @@
+/* server/pages.css — shared styles for login.html / manage.html.
+ * Extracted from inline <style> blocks so the enforced CSP
+ * (style-src 'self') keeps working. Do not add inline styles to these pages. */
+body{font-family:system-ui;background:#f3ede1;color:#2d2a24;max-width:720px;margin:24px auto;padding:0 16px}
+input,select,button{font:inherit;padding:9px;margin:4px 0;border:1px solid #bbae94;border-radius:8px}
+button{cursor:pointer}
+table{width:100%;border-collapse:collapse}
+td{padding:6px;border-bottom:1px solid #d8cdb5}
+.p{width:80px}

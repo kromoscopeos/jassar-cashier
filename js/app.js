@@ -60,7 +60,7 @@
     row.innerHTML = QUICK_IDS.map(function (id) {
       var it = byId(id);
       var imgs = it.imgs ? it.imgs.slice(0, 2).map(function (s) { return '<img src="' + IMG + s + '" alt="" loading="eager">'; }).join("") : "";
-      var price = it.free ? '<span class="qc-price" style="color:var(--muted)">إضافة</span>'
+      var price = it.free ? '<span class="qc-price muted">إضافة</span>'
         : it.variants ? '<span class="qc-price">من ' + riy(minPrice(it)) + '</span>'
         : '<span class="qc-price">' + riy(it.price) + "</span>";
       return '<button class="quick-card" data-item="' + it.id + '" aria-label="' + it.name + '">'
@@ -89,7 +89,7 @@
       media = '<span class="item-img' + single + '">' + it.imgs.map(function (s) { return '<img src="' + IMG + s + '" alt="" loading="eager">'; }).join("") + "</span>";
     }
     var price = "";
-    if (it.free) { price = '<span class="item-price" style="color:var(--muted)">مجانًا</span>'; }
+    if (it.free) { price = '<span class="item-price muted">مجانًا</span>'; }
     else if (it.variants) { price = '<span class="item-price"><span class="from">من</span> ' + riy(minPrice(it)) + "</span>"; }
     else { price = '<span class="item-price">' + riy(it.price) + "</span>"; }
     var sub = it.sub ? '<span class="item-sub">' + it.sub + "</span>" : "";
@@ -109,7 +109,7 @@
       back.classList.remove("show");
       grid.className = "grid";
       grid.innerHTML = res.length ? res.map(itemCard).join("")
-        : '<p style="grid-column:1/-1;text-align:center;color:var(--muted);padding:40px">لا توجد نتائج مطابقة</p>';
+        : '<p class="grid-empty">لا توجد نتائج مطابقة</p>';
       return;
     }
     if (activeCat) {
@@ -188,7 +188,7 @@
     box.innerHTML = calc.map(function (x, i) {
       var l = cart[i], it = x.it, v = x.v;
       var variantLabel = v ? v.label : (it.free ? "إضافة" : "");
-      var priceTxt = it.free ? '<span class="cl-price" style="color:var(--muted)">مجانًا</span>' : riy(x.unit);
+      var priceTxt = it.free ? '<span class="cl-price muted">مجانًا</span>' : riy(x.unit);
       return '<div class="cart-line" data-key="' + lineKey(l) + '">'
         + "<div><span class=\"cl-name\">" + it.name + "</span>"
         + (variantLabel ? '<span class="cl-variant">' + variantLabel + "</span>" : "") + "</div>"
