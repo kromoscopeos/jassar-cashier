@@ -26,7 +26,11 @@ Standalone point-of-sale for **Shay Jassar** café — Arabic RTL, offline-first
 
 ## وضع الخادم (اختياري) · Server mode (optional)
 
-مجلد `server/` يضيف تشغيلًا مشتركًا من خادم Node.js (SQLite): دخول بكلمة مرور (مدير/كاشير)، مزامنة الطلبات والإعدادات والأسعار بين الأجهزة، سجل مصروفات، ورفع تلقائي للطلبات المؤجلة عند انقطاع الإنترنت.
+مجلد `server/` يضيف تشغيلًا مشتركًا من خادم Node.js (SQLite): دخول المدير (كلمة مرور + TOTP)،
+كاشيرونة مُسمّون برمزات دعوة لمرة واحدة، لوحة إدارة على `/admin` (رموز الدخول، الأجهزة، السجل،
+الأسعار والاستيراد، تغيير كلمة المرور)، مزامنة الطلبات والإعدادات والأسعار بين الأجهزة، سجل
+مصروفات، ورفع تلقائي للطلبات المؤجلة عند انقطاع الإنترنت.
+**قاعدة تشغيلية: لا تدخل كمدير على أجهزة الكاشير المشتركة — جلسة المدير على جهازك الشخصي فقط.**
 التعليمات الكاملة في [`server/README.md`](server/README.md). الوضع الأساسي يظل بلا خادم كما في الأعلى.
 
 ولنقل الطلبات القديمة من جهاز قديم: افتح `export-old.html` (من نفس المتصفح)، نزّل ملف الطلبات، ثم استورده من وضع المدير.
@@ -36,7 +40,7 @@ Standalone point-of-sale for **Shay Jassar** café — Arabic RTL, offline-first
 ```
 index.html          shell (RTL layout, mounts modules)
 export-old.html     one-off page: export orders JSON from an old device for migration
-server/             optional Node server mode (server.js, sync.js, sw.js, login/manage, README)
+server/             optional Node server mode (server.js, sync.js, sw.js, login/manage/admin console, tools/rotate-totp.js, README)
 fonts.css           @font-face (Aref Ruqaa, Cairo, Riyal Sign ⃁)
 css/app.css         main styles + brand tokens
 css/modals.css      payment / receipt / report / settings modals
