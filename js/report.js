@@ -347,18 +347,23 @@
       closeFlag("hist");
     });
 
-    ref.body.addEventListener("click", function (e) {
-      var b = e.target && e.target.closest ? e.target.closest(".jc-hist-item") : null;
-      if (!b) return;
-      var idx = parseInt(b.getAttribute("data-idx"), 10);
-      if (!isFinite(idx) || idx < 0 || idx >= state.histOrders.length) return;
-      var order = state.histOrders[idx];
-      if (root.JC && root.JC.receipt && root.JC.receipt.preview) {
-        root.JC.receipt.preview(order, getSettings());
-      } else {
-        toast("لا يمكن عرض الفاتورة");
-      }
-    });
+    /* Phase 1 (L3): bind ONCE — makeModal caches the ref across opens, so re-binding
+       on every openHistory() leaked one listener per open (duplicate receipt previews). */
+    if (!ref._histBound) {
+      ref._histBound = true;
+      ref.body.addEventListener("click", function (e) {
+        var b = e.target && e.target.closest ? e.target.closest(".jc-hist-item") : null;
+        if (!b) return;
+        var idx = parseInt(b.getAttribute("data-idx"), 10);
+        if (!isFinite(idx) || idx < 0 || idx >= state.histOrders.length) return;
+        var order = state.histOrders[idx];
+        if (root.JC && root.JC.receipt && root.JC.receipt.preview) {
+          root.JC.receipt.preview(order, getSettings());
+        } else {
+          toast("لا يمكن عرض الفاتورة");
+        }
+      });
+    }
 
     showFlag("hist");
   }

@@ -10,3 +10,4 @@ desktop.ini
 
 # Server data (SQLite db + backups) — never commit real orders
 data/
+.impeccable/
