@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة الإدارة — شاي جسار</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<header class="top">
+  <h1 class="brand">لوحة الإدارة <span class="brand-sub">شاي جسار</span></h1>
+  <div class="top-actions">
+    <a class="btn" href="/">رجوع للكاشير</a>
+    <button id="out" type="button" class="btn danger">تسجيل الخروج</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="أقسام اللوحة">
+  <button type="button" class="tab on" data-sec="cashiers">الكاشيرونة</button>
+  <button type="button" class="tab" data-sec="devices">الأجهزة</button>
+  <button type="button" class="tab" data-sec="audit">السجل</button>
+  <button type="button" class="tab" data-sec="data">البيانات</button>
+  <button type="button" class="tab" data-sec="security">الأمان</button>
+</nav>
+
+<main>
+  <!-- a. الكاشيرونة: إصدار رمز + عدّاد 10 دقائق + جدول الدعوات (بلا رمز صريح أبداً) -->
+  <section id="sec-cashiers" class="sec">
+    <h2>رموز دخول الكاشير</h2>
+    <p class="hint">الرمز مرة واحدة فقط ويظهر مرة واحدة — لا يُخزن كنص صريح في الخادم. انسخه وأرسله للكاشير قبل انتهاء الصلاحية (10 دقائق).</p>
+    <form id="inv-f" class="row">
+      <input id="inv-name" type="text" placeholder="اسم الكاشير" minlength="2" maxlength="40" required>
+      <button type="submit" class="btn primary">إصدار رمز</button>
+    </form>
+    <p id="inv-err" class="err" hidden></p>
+    <div id="code-box" class="code-box" hidden>
+      <div id="code-num" class="code-num num" dir="ltr"></div>
+      <div class="code-meta">
+        <span id="code-count" class="count num" dir="ltr"></span>
+        <button id="code-copy" type="button" class="btn">نسخ</button>
+      </div>
+    </div>
+    <h3>الدعوات</h3>
+    <div class="table-wrap">
+      <table id="inv-t">
+        <thead><tr><th>#</th><th>الاسم</th><th>صدرت</th><th>تنتهي</th><th>الحالة</th><th>أصدرها</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button id="inv-refresh" type="button" class="btn">تحديث</button>
+  </section>
+
+  <!-- b. الأجهزة: الجلسات + إزالة جهاز + منع الإلغاء الذاتي في الواجهة -->
+  <section id="sec-devices" class="sec" hidden>
+    <h2>الأجهزة والجلسات</h2>
+    <p class="hint">«آخر اتصال» يُحدَّث من الجهاز نفسه (استعلام كل دقيقة)، و«آخر طلب» يُسجَّل عند إدخال طلب حقيقي. إزالة جهاز تقطع جلسته فقط.</p>
+    <div class="table-wrap">
+      <table id="dev-t">
+        <thead><tr><th>الاسم</th><th>الدور</th><th>آخر اتصال</th><th>آخر طلب</th><th>الجهاز</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button id="dev-refresh" type="button" class="btn">تحديث</button>
+  </section>
+
+  <!-- c. السجل: الأحداث الأخيرة + تصفية -->
+  <section id="sec-audit" class="sec" hidden>
+    <h2>سجل الأحداث</h2>
+    <form id="aud-f" class="row">
+      <input id="aud-actor" type="text" placeholder="تصفية بالفاعل" maxlength="64">
+      <input id="aud-action" type="text" placeholder="تصفية بالإجراء" maxlength="64">
+      <select id="aud-limit" aria-label="عدد الأحداث">
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="200">200</option>
+      </select>
+      <button type="submit" class="btn">تصفية</button>
+    </form>
+    <div class="table-wrap">
+      <table id="aud-t">
+        <thead><tr><th>الوقت</th><th>الفاعل</th><th>الإجراء</th><th>التفاصيل</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- d. البيانات: الأسعار + الاستيراد (المصروفات تبقى في /manage للكاشير — قرار D5) -->
+  <section id="sec-data" class="sec" hidden>
+    <h2>الأسعار</h2>
+    <p class="hint">تُحفظ الأسعار في الخادم وتُطبَّق على أجهزة الكاشير عند تحديث الصفحة. سجل المصروفات يبقى في صفحة الكاشير (<span class="code num" dir="ltr">/manage</span>).</p>
+    <div class="table-wrap">
+      <table id="pr-t"><tbody></tbody></table>
+    </div>
+    <button id="pr-save" type="button" class="btn primary">حفظ الأسعار</button>
+    <p id="pr-msg" class="hint" hidden></p>
+    <h2>استيراد الطلبات القديمة</h2>
+    <p class="hint">ملف JSON مصدَّر من export-old.html. يُستورد على دفعات (50 طلباً).</p>
+    <input id="imp" type="file" accept=".json,application/json">
+    <p id="imp-msg" class="hint"></p>
+  </section>
+
+  <!-- e. الأمان: تغيير كلمة المرور من اللوحة؛ تدوير TOTP لا يتم من هنا (C3) -->
+  <section id="sec-security" class="sec" hidden>
+    <h2>كلمة مرور المدير</h2>
+    <p class="hint">بعد التغيير تُلغى جلسات المدير الأخرى تلقائياً (تبقى جلستك الحالية). كلمة المرور الجديدة: 12–128 خانة بدون أحرف تحكم.</p>
+    <form id="pw-f" class="col">
+      <label>كلمة المرور الحالية<input id="pw-cur" type="password" autocomplete="current-password" required></label>
+      <label>كلمة المرور الجديدة<input id="pw-new" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <label>تأكيد الجديدة<input id="pw-new2" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <button type="submit" class="btn primary">تغيير كلمة المرور</button>
+    </form>
+    <p id="pw-msg" class="err" hidden></p>
+    <h2>تدوير رمز TOTP</h2>
+    <p class="hint">التدوير لا يتم من اللوحة: السر موجود في ملف إعدادات الخدمة ولا تملك الخدمة صلاحية كتابته. نفّذه من طرف السيرفر بصلاحيات الجذر:</p>
+    <p class="hint code num" dir="ltr">sudo /usr/local/bin/node /srv/jassar/cashier/server/tools/rotate-totp.js</p>
+    <p class="hint">اطبع السطر الأول (رابط otpauth) وحدّث عنصر Bitwarden، ثم أعد تشغيل الخدمة:</p>
+    <p class="hint code num" dir="ltr">sudo systemctl restart jassar-cashier</p>
+  </section>
+</main>
+
+<script src="/js/data.js"></script>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

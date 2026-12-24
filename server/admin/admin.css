@@ -1,0 +1,86 @@
+/* server/admin/admin.css — Phase 3 admin console styles. External file so the enforced CSP
+ * (style-src 'self') keeps working — no inline styles anywhere. Tokens mirror css/app.css
+ * (Jassar palette); fonts come from /fonts.css (Riyal Sign / Cairo / Aref Ruqaa). Arabic RTL. */
+:root{
+  --cream:#f6f1e8;
+  --cream-2:#f2ebdc;
+  --app:#f3ede1;
+  --paper:#fffdf8;
+  --line:#e4d8c6;
+  --line-soft:#eee4d4;
+  --plum:#5e3641;
+  --plum-deep:#482932;
+  --mauve:#6f555c;
+  --muted:#94837b;
+  --camel:#a9815c;
+  --camel-ink:#7d5c39;
+  --tan:#cca78c;
+  --lavender:#9b8797;
+  --ok:#5c7a52;
+  --danger:#8c3b3b;
+  --radius:14px;
+  --radius-sm:10px;
+  --shadow:0 1px 2px rgba(94,54,65,.07),0 6px 18px rgba(94,54,65,.07);
+  --shadow-sm:0 1px 2px rgba(94,54,65,.08);
+  --font-ui:"Riyal Sign","Cairo",system-ui,sans-serif;
+  --font-display:"Riyal Sign","Aref Ruqaa",serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-ui);background:var(--app);color:var(--plum);font-size:15px;line-height:1.6;max-width:960px;margin:0 auto;padding:16px}
+.num{direction:ltr;unicode-bidi:isolate}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+h1{font-family:var(--font-display);font-size:1.5rem;font-weight:700}
+h2{font-family:var(--font-display);font-size:1.15rem;margin:22px 0 8px;color:var(--plum-deep)}
+h3{font-size:1rem;margin:18px 0 6px;color:var(--mauve)}
+a{color:var(--camel-ink)}
+
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0 14px;border-bottom:1px solid var(--line)}
+.brand-sub{font-size:.85rem;color:var(--muted);font-family:var(--font-ui);font-weight:400;margin-inline-start:8px}
+.top-actions{display:flex;gap:8px}
+
+/* tabs */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0;border-bottom:1px solid var(--line);padding-bottom:10px}
+.tab{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--mauve);font-weight:600;transition:background .15s,color .15s}
+.tab:hover{border-color:var(--tan)}
+.tab.on{background:var(--plum);border-color:var(--plum);color:var(--cream)}
+
+/* generic controls */
+.btn{display:inline-block;padding:9px 16px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--paper);color:var(--plum);font-weight:600;transition:background .15s,border-color .15s}
+.btn:hover{border-color:var(--tan);background:var(--cream)}
+.btn.primary{background:var(--plum);border-color:var(--plum);color:var(--cream)}
+.btn.primary:hover{background:var(--plum-deep)}
+.btn.danger{border-color:#d8b4b4;color:var(--danger)}
+.btn.danger:hover{background:#f7ecec;border-color:var(--danger)}
+.btn.sm{padding:5px 12px;font-size:.85rem}
+.btn:disabled{opacity:.5;cursor:default}
+input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper);color:var(--plum)}
+input:focus,select:focus{outline:2px solid var(--tan);outline-offset:1px}
+input.p{width:90px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.col{display:flex;flex-direction:column;gap:10px;max-width:420px}
+.col label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.9rem}
+.hint{color:var(--muted);font-size:.88rem;margin:6px 0}
+.err{color:var(--danger);font-weight:600;margin:8px 0}
+.code{display:inline-block;background:var(--cream-2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 12px;margin:6px 0;font-size:.9rem;word-break:break-all}
+
+/* tables */
+.table-wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{text-align:right;padding:10px 12px;color:var(--mauve);font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--cream)}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:700;border:1px solid}
+.badge.active{color:var(--ok);border-color:#b9c9b1;background:#eef3ec}
+.badge.used{color:var(--camel-ink);border-color:var(--tan);background:var(--cream-2)}
+.badge.revoked{color:var(--danger);border-color:#d8b4b4;background:#f7ecec}
+.badge.expired{color:var(--muted);border-color:var(--line);background:var(--cream)}
+.badge.current{color:var(--plum);border-color:var(--lavender);background:#f1ecf3}
+
+/* issued-code display */
+.code-box{background:var(--paper);border:1px solid var(--tan);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin:12px 0;text-align:center}
+.code-num{font-size:2.6rem;font-weight:800;letter-spacing:.35em;color:var(--plum-deep);margin:6px 0}
+.code-meta{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.count{color:var(--camel-ink);font-weight:700}
+.count.low{color:var(--danger)}

@@ -61,6 +61,11 @@ else if(!sessCols.includes('token_hash')){ // legacy plaintext-token table -> ha
 // what the issuance collision-check must match, or INSERT could throw SQLITE_CONSTRAINT.
 db.exec(`CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,used_at INTEGER,issued_by TEXT,issued_at INTEGER NOT NULL)`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_invites_code_active ON invites(code_hash) WHERE used_at IS NULL');
+// Phase 3: additive revoked_at so the admin console can tell 'revoked' from 'redeemed' (both set used_at; the
+// Phase 2 revoke endpoint marks used_at only). Redeemed/revoked rows stay OUT of the partial unique index
+// scope (used_at IS NULL) exactly as before — this column is metadata for GET /api/admin/invites only.
+{const ic=db.prepare('PRAGMA table_info(invites)').all().map(c=>c.name);
+ if(!ic.includes('revoked_at'))db.exec('ALTER TABLE invites ADD COLUMN revoked_at INTEGER');}
 // --- Phase 2: additive session columns (Phase 1 ALTER pattern; legacy/migrated rows keep NULLs).
 // last_order_at = real activity signal (updated on order insert) — distinct from last_seen (1/min polling);
 // device = sanitized User-Agent captured at session creation (login or redeem).
@@ -216,6 +221,16 @@ http.createServer(async(req,res)=>{try{
     audit(row.name,'invite_redeemed',{id:row.id,ip:rip}); // the code itself appears in no response, log, or audit row
     return send(res,200,{},undefined,{'Set-Cookie':'sid='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000'+secure});
   }
+  // --- Phase 3 (H5/D4): admin console — gated SERVER-SIDE before the generic auth redirect below.
+  // Anonymous or non-admin visitors (incl. logged-in cashiers) are bounced to /login?next=/admin;
+  // login.js validates `next` (single leading '/', never '//' or '/\' — no open redirect). The console
+  // assets are gated too: only an admin session ever sees the console HTML/JS/CSS. The service worker
+  // never caches any of it (sw.js FILES list is built server-side and excludes /admin*).
+  if(p==='/admin'||p==='/admin/'||p==='/admin/admin.js'||p==='/admin/admin.css'){
+    if(!user||user.role!=='admin')return send(res,302,'','text/plain',{Location:'/login?next=%2Fadmin'});
+    const f=p==='/admin/admin.js'?'admin.js':p==='/admin/admin.css'?'admin.css':'index.html';
+    return file(res,path.join(__dirname,'admin',f));
+  }
   if(!user) return p.startsWith('/api/')?send(res,401,{}):send(res,302,'','text/plain',{Location:'/login'});
   const admin=user.role==='admin';
   if(p==='/'||p==='/index.html'){const h=fs.readFileSync(path.join(ROOT,'index.html'),'utf8').replace(/(<script src="js\/store\.js"><\/script>)/,'$1<script src="server/sync.js"></script>');return send(res,200,h,TYPES['.html'])}
@@ -265,12 +280,53 @@ http.createServer(async(req,res)=>{try{
     const inv=q('SELECT id,used_at FROM invites WHERE id=?',id)[0];
     if(!inv)return send(res,404,{});
     if(inv.used_at!=null)return send(res,409,{error:'not outstanding'}); // already redeemed or revoked
-    // Mark used_at (the approved schema has no revoked_at column): the code can never redeem again (the redeem
-    // UPDATE's used_at IS NULL never matches), the partial-index slot frees for future codes, and the audit
-    // action (invite_revoked vs invite_redeemed) preserves the forensic distinction.
-    run('UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL',now,id);
+    // Mark used_at + revoked_at (Phase 3 additive column): the code can never redeem again (the redeem
+    // UPDATE's used_at IS NULL never matches), the partial-index slot frees for future codes, and
+    // revoked_at lets GET /api/admin/invites report 'revoked' distinctly from 'used' (redeemed).
+    // The audit action (invite_revoked vs invite_redeemed) preserves the same forensic split.
+    run('UPDATE invites SET used_at=?,revoked_at=? WHERE id=? AND used_at IS NULL',now,now,id);
     audit(user.name,'invite_revoked',{id:id});
     return send(res,200,{});
+  }
+  // --- Phase 3: admin console data endpoints (H5). METADATA ONLY — code_hash/plaintext codes and
+  // token material never leave the server (explicit column lists; no SELECT *). Anonymous callers get
+  // 401 from the auth gate above; the 403 here covers logged-in NON-admins — same posture as
+  // /api/admin/sessions. Server-side authority only: UI gating is cosmetic.
+  if(p==='/api/admin/invites'&&m==='GET'){
+    if(!admin)return send(res,403,{});
+    const rows=q('SELECT id,name,issued_at,expires_at,used_at,revoked_at,issued_by FROM invites ORDER BY id DESC LIMIT 200');
+    return send(res,200,rows.map(r=>({id:r.id,name:r.name,issuedAt:r.issued_at,expiresAt:r.expires_at,issuedBy:r.issued_by,
+      // status: revoked (admin-cancelled) vs used (redeemed) — both set used_at; revoked_at is the Phase 3 marker.
+      status:r.used_at==null?(r.expires_at<=now?'expired':'active'):(r.revoked_at!=null?'revoked':'used')})));
+  }
+  if(p==='/api/admin/audit'&&m==='GET'){ // recent events; optional exact actor/action filters; limit ≤200 (default 50); newest first
+    if(!admin)return send(res,403,{});
+    const s=url.searchParams;
+    let lim=Number(s.get('limit'));if(!Number.isInteger(lim)||lim<1)lim=50;if(lim>200)lim=200;
+    const w=[],a=[];
+    const actor=(s.get('actor')||'').trim().slice(0,64),action=(s.get('action')||'').trim().slice(0,64);
+    if(actor){w.push('actor=?');a.push(actor)}
+    if(action){w.push('action=?');a.push(action)}
+    const rows=q('SELECT id,at,actor,action,detail FROM audit'+(w.length?' WHERE '+w.join(' AND '):'')+' ORDER BY id DESC LIMIT '+lim,...a);
+    return send(res,200,rows.map(r=>{let d=null;try{d=JSON.parse(r.detail)}catch(_){}return{id:r.id,at:r.at,actor:r.actor,action:r.action,detail:d}}));
+  }
+  if(p==='/api/admin/password'&&m==='POST'){ // in-console admin password change. DB is the source of truth;
+    // the env ADMIN_PASSWORD seed never re-applies (pw_sentinel records the last ACCEPTED env value and is
+    // deliberately NOT touched here, so the boot seed loop keeps deferring to the DB — see the seed loop above).
+    if(!admin)return send(res,403,{});
+    const ip=A.clientIp(req);
+    const cur=typeof b.current==='string'?b.current:'',nw=typeof b.new==='string'?b.new:'';
+    if(Buffer.byteLength(cur)>128)return send(res,401,{}); // cap pre-scrypt (DoS parity with /api/login)
+    const u=q('SELECT salt,hash FROM users WHERE name=\'admin\'')[0];
+    const calc=hash(cur,u?u.salt:'00000000000000000000000000000000'); // always scrypt: no user-existence timing
+    if(!u||!eqBuf(calc,u.hash)){audit(user.name,'password_fail',{reason:'current',ip});return send(res,401,{})}
+    if(nw.length<12||nw.length>128||/[\x00-\x1f\x7f-\x9f]/.test(nw))return send(res,400,{error:'new'}); // 12–128 chars, no control chars (stricter than the 8-char boot seed: console-only rule)
+    const s=crypto.randomBytes(16).toString('hex');
+    run('UPDATE users SET salt=?,hash=? WHERE name=\'admin\'',s,hash(nw,s));
+    audit(user.name,'password_changed',{ip});
+    // M3: the caller's session survives (keepId); every OTHER admin session dies; cashier sessions untouched.
+    const n=revokeOtherAdminSessions(user.id);
+    return send(res,200,{revoked:n});
   }
   if(p==='/api/state') return send(res,200,{settings:kv('settings',{}),prices:kv('prices',{}),zmark:kv('zmark',null),next:kv('seq_'+day(),0)+1});
   if(p==='/api/orderno'&&m==='POST'){const n=kv('seq_'+day(),0)+1;setKv('seq_'+day(),n);return send(res,200,{no:n})}
