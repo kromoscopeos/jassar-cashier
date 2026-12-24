@@ -11,7 +11,7 @@
   --plum:#5e3641;
   --plum-deep:#482932;
   --mauve:#6f555c;
-  --muted:#94837b;
+  --muted:#75655c; /* darkened from #94837b: 4.8:1 on --app / 5.0:1 on --cream (WCAG AA for .hint/.brand-sub/.badge.expired) */
   --camel:#a9815c;
   --camel-ink:#7d5c39;
   --tan:#cca78c;
@@ -67,8 +67,8 @@ input.p{width:90px}
 /* tables */
 .table-wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);margin:8px 0}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
-th{text-align:right;padding:10px 12px;color:var(--mauve);font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+th{text-align:right;padding:12px 16px;color:var(--mauve);font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 16px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
 tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:var(--cream)}
 .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:700;border:1px solid}
