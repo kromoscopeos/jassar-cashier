@@ -2,6 +2,7 @@ const http=require('http'),fs=require('fs'),path=require('path'),crypto=require(
 const {DatabaseSync}=require('node:sqlite');
 const A=require('./totp'); // Phase 0: zero-dep TOTP/base32/bounded-map/client-IP helpers
 const V=require('./validate'),R=require('./retention'); // Phase 1: shared validators + backup retention (audit M2/M4)
+const I=require('./invites'); // Phase 2: one-time invite code helpers (HMAC hash, name guard, redeem limiters)
 const ROOT=path.join(__dirname,'..'),DATA=process.env.DATA_DIR||path.join(ROOT,'data');
 fs.mkdirSync(path.join(DATA,'backups'),{recursive:true});
 const db=new DatabaseSync(path.join(DATA,'jassar.db'));
@@ -21,6 +22,7 @@ const q=(s,...a)=>db.prepare(s).all(...a), run=(s,...a)=>db.prepare(s).run(...a)
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const sha=s=>crypto.createHash('sha256').update(String(s)).digest('hex');
 const eqBuf=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
+const deviceOf=req=>{const u=String(req.headers['user-agent']||'').replace(/[\x00-\x1f\x7f]/g,'').trim();return u?u.slice(0,120):null}; // Phase 2: sanitized UA for sessions.device (control chars stripped, bounded)
 const kv=(k,d)=>{const r=q('SELECT v FROM kv WHERE k=?',k)[0];return r?JSON.parse(r.v):d};
 const setKv=(k,v)=>run('INSERT OR REPLACE INTO kv VALUES(?,?)',k,JSON.stringify(v));
 // --- Phase 1 (M4): audit trail + retention pruning. Audit writes never break a request (try/catch).
@@ -52,9 +54,27 @@ else if(!sessCols.includes('token_hash')){ // legacy plaintext-token table -> ha
     console.log('sessions: migrated legacy token column to token_hash');
   }catch(e){try{db.exec('ROLLBACK')}catch(_){};throw e}
 }
+// --- Phase 2: invites — one-time 8-digit codes (PLAN schema verbatim). code_hash = HMAC-SHA256(INVITE_PEPPER, code);
+// plaintext exists only in the issuance response, never stored. `attempts` is schema-fidelity per PLAN.md but is
+// NEVER incremented: a wrong code matches zero rows, so per-invite counting is unenforceable (audit C1) — failure
+// counting lives at IP/global level in /api/redeem. The partial unique index scope (used_at IS NULL) is exactly
+// what the issuance collision-check must match, or INSERT could throw SQLITE_CONSTRAINT.
+db.exec(`CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,used_at INTEGER,issued_by TEXT,issued_at INTEGER NOT NULL)`);
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_invites_code_active ON invites(code_hash) WHERE used_at IS NULL');
+// --- Phase 2: additive session columns (Phase 1 ALTER pattern; legacy/migrated rows keep NULLs).
+// last_order_at = real activity signal (updated on order insert) — distinct from last_seen (1/min polling);
+// device = sanitized User-Agent captured at session creation (login or redeem).
+{const sc=db.prepare('PRAGMA table_info(sessions)').all().map(c=>c.name);
+ if(!sc.includes('last_order_at'))db.exec('ALTER TABLE sessions ADD COLUMN last_order_at INTEGER');
+ if(!sc.includes('device'))db.exec('ALTER TABLE sessions ADD COLUMN device TEXT');}
 // --- users: seed-if-absent only. The DB is the source of truth after first seed; env passwords apply only as a
 // deliberate rotation (kv sentinel records the last accepted value). Normal restarts never clobber DB-changed
 // credentials and never touch sessions.
+// Phase 2 (M3): an ADMIN credential change at boot invalidates admin sessions — executed below once `renewals`
+// exists (TDZ). CASHIER_PASSWORD is retired in production (Phase 2): the seed entry remains only so deliberate
+// env rotation keeps working for deployments that still set it; with the env key absent the shared cashier
+// login is dead (410 gate in /api/login).
+let adminCredChanged=false;
 for(const [name,role,pw] of [['admin','admin',process.env.ADMIN_PASSWORD],['cashier','cashier',process.env.CASHIER_PASSWORD]]){
   if(pw&&pw.length<8) throw new Error(name+': password must be 8+ characters');
   const row=q('SELECT * FROM users WHERE name=?',name)[0];
@@ -63,21 +83,52 @@ for(const [name,role,pw] of [['admin','admin',process.env.ADMIN_PASSWORD],['cash
   if(eqBuf(hash(pw,row.salt),row.hash)){ if(kv('pw_sentinel:'+name)!==sha(pw))setKv('pw_sentinel:'+name,sha(pw)); continue }
   if(kv('pw_sentinel:'+name)===sha(pw)) continue; // this env value was already accepted before; DB changed elsewhere -> respect DB
   const s=crypto.randomBytes(16).toString('hex');run('UPDATE users SET salt=?,hash=? WHERE name=?',s,hash(pw,s),name);setKv('pw_sentinel:'+name,sha(pw));
-  console.log('applied deliberate env password change for '+name+' (sessions kept)');
+  if(name==='admin')adminCredChanged=true; // M3: admin credential change -> revokeOtherAdminSessions() at boot (executed once `renewals` exists)
+  console.log('applied deliberate env password change for '+name+(name==='admin'?' (admin sessions revoked)':' (sessions kept)'));
 }
-if(!q("SELECT 1 FROM users WHERE name='admin'").length) throw new Error('First run: set ADMIN_PASSWORD (and CASHIER_PASSWORD) in the environment');
+if(!q("SELECT 1 FROM users WHERE name='admin'").length) throw new Error('First run: set ADMIN_PASSWORD in the environment (cashiers join via one-time invite codes — see server/README.md)');
 // --- admin TOTP secret: validated at boot, crash-fast on a bad value; the secret value is never logged.
 let totpKey=null;
 { const raw=String(process.env.ADMIN_TOTP_SECRET||'');
-  if(raw.trim()){ try{ totpKey=A.b32key(raw) }catch(e){ console.error('ADMIN_TOTP_SECRET invalid: '+e.message); process.exit(1) } } }
+  if(raw.trim()){ try{ totpKey=A.b32key(raw) }catch(e){ console.error('ADMIN_TOTP_SECRET invalid: '+e.message); process.exit(1) } }
+  // Phase 2 (M3): TOTP secret rotation detected via kv sentinel (SHA-256 — same pattern as pw_sentinel; never
+  // plaintext). First set records silently; a later CHANGE invalidates admin sessions (executed after boot setup).
+  if(raw.trim()){ const cur=sha(raw.trim()),prev=kv('totp_sentinel',null);
+    if(prev&&prev!==cur)adminCredChanged=true;
+    setKv('totp_sentinel',cur); } }
+// --- Phase 2 (C1/pepper): INVITE_PEPPER — HMAC key for invite codes; 32+ random bytes, hex.
+// Invalid value crashes fast (same posture as ADMIN_TOTP_SECRET; the value is never echoed). Absent value = code
+// login FAILS CLOSED: issuance + redemption answer 503 with a loud log line — no silent ephemeral pepper (a
+// random-per-boot pepper would make every outstanding invite unverifiable after restart). Admin login is
+// unaffected, so the café keeps working while the owner fixes the env.
+let invitePepper=null;
+{ const raw=String(process.env.INVITE_PEPPER||'').trim();
+  if(raw){ if(!/^[0-9a-fA-F]{64,}$/.test(raw)){ console.error('INVITE_PEPPER invalid: expected 64+ hex characters (32+ random bytes) — see server/README.md'); process.exit(1) }
+    invitePepper=Buffer.from(raw.toLowerCase(),'hex'); }
+  else if(!process.env.CASHIER_PASSWORD) console.error('CONFIG: INVITE_PEPPER is not set and CASHIER_PASSWORD is retired — invite issuance and redemption are DISABLED (fail-closed): cashiers cannot log in. Set INVITE_PEPPER in /etc/jassar/cashier.env, then restart.');
+  else console.warn('WARNING: INVITE_PEPPER is not set — invite issuance and redemption are disabled (fail-closed). Cashier password login is still active.'); }
 if(!totpKey&&process.env.ALLOW_NO_TOTP!=='1') console.warn('WARNING: ADMIN_TOTP_SECRET is not set — admin logins are DENIED (fail-closed) until it is set, or ALLOW_NO_TOTP=1 is configured (documented rollback mode)');
 const day=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
 function backup(){const f=path.join(DATA,'backups',day()+'.db'); if(!fs.existsSync(f)) db.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`); R.pruneBackupsDir(path.join(DATA,'backups'),{today:day(),log:m=>console.log(m)}); auditPrune();} // Phase 1 (M4): retention (30 dailies + monthlies; never today's/newest) + audit prune — runs at boot and hourly
 try{fs.chmodSync(DATA,0o700);fs.chmodSync(path.join(DATA,'backups'),0o700)}catch(_){} // Phase 1 (M4): private data dir (best-effort; systemd UMask=0077 covers new files)
 backup(); setInterval(backup,3600e3);
 // --- bounded fails maps (5-min sweep, 10k cap) + per-IP login rate limit + cookie-renewal state
-const loginRate=A.boundedMap(10000),totpFails=A.boundedMap(10000),renewals=new Map();
-setInterval(()=>{A.sweepBounded(loginRate,300e3);A.sweepBounded(totpFails,1800e3);if(renewals.size>5000)renewals.clear()},300e3);
+const loginRate=A.boundedMap(10000),totpFails=A.boundedMap(10000),redeemRate=A.boundedMap(10000),renewals=new Map();
+setInterval(()=>{A.sweepBounded(loginRate,300e3);A.sweepBounded(totpFails,1800e3);A.sweepBounded(redeemRate,3900e3);if(renewals.size>5000)renewals.clear()},300e3); // redeem entries live 65 min > the 1-h window they count
+// --- Phase 2 (C1): redeem flood control — per-IP 10/min + 50/hr (bounded+swept above) AND a GLOBAL cap:
+// 15 failed redeems / 10 min across all IPs opens a 429 window. Attempt counting lives HERE (IP/global),
+// never per-invite: a wrong code matches zero rows, so per-invite counters are unenforceable by design.
+const redeemLimit=I.makeIpRedeemLimiter(10,50),redeemCap=I.makeGlobalCap(15,600e3);
+/* Phase 2 (M3) reusable revocation: kill admin sessions except `keepId` (null = keep none — boot-time credential
+ * rotations have no "current" session). Phase 3's admin-console change-password/change-TOTP endpoints MUST call
+ * this with their own session id. Wired today to: boot-time env rotations (admin password OR TOTP secret change —
+ * flags set in the seed loop / TOTP block above, executed here once `renewals` exists). */
+function revokeOtherAdminSessions(keepId){
+  const rows=keepId==null?q('SELECT id,name FROM sessions WHERE role=\'admin\''):q('SELECT id,name FROM sessions WHERE role=\'admin\' AND id<>?',keepId);
+  for(const r of rows){run('DELETE FROM sessions WHERE id=?',r.id);renewals.delete(r.id)}
+  return rows.length;
+}
+if(adminCredChanged){const n=revokeOtherAdminSessions(null);if(n)console.log('sessions: revoked '+n+' admin session(s) after credential change (M3)');adminCredChanged=false;}
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2'};
 const send=(res,code,body,type='application/json',h={})=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store',...h});res.end(type==='application/json'?JSON.stringify(body):body)};
 const read=req=>new Promise((ok,no)=>{let b='';req.on('data',c=>{b+=c;if(b.length>1e6){req.destroy();no()}});req.on('end',()=>{try{ok(JSON.parse(b||'{}'))}catch(e){no(e)}})});
@@ -108,6 +159,10 @@ http.createServer(async(req,res)=>{try{
     if(rateLimited(ip)) return send(res,429,{});
     const b=await read(req);
     const name=String(b.name||'').slice(0,64),password=String(b.password||'');
+    // Phase 2: the shared CASHIER_PASSWORD login is RETIRED (410 Gone). The gate fires only when the env key is
+    // absent — deployments that still set it keep the Phase 0/1 behavior (frozen tests pin that). Break-glass now:
+    // an admin issues a fresh one-time invite code. Fixed response, no input echo, audited.
+    if(name==='cashier'&&!process.env.CASHIER_PASSWORD){audit(name,'login_fail',{reason:'cashier_password_retired',ip});return send(res,410,{})}
     if(Buffer.byteLength(password)>128) return send(res,401,{}); // cap pre-scrypt (DoS)
     const u=q('SELECT * FROM users WHERE name=?',name)[0];
     const calc=hash(password,u?u.salt:'00000000000000000000000000000000'); // always scrypt: no user-enumeration timing
@@ -130,9 +185,36 @@ http.createServer(async(req,res)=>{try{
       }
     }
     const t=crypto.randomBytes(32).toString('hex'),ad=u.role==='admin';
-    run('INSERT INTO sessions(token_hash,name,role,exp,abs_exp,created_at,last_seen) VALUES(?,?,?,?,?,?,?)',sha(t),u.name,u.role,ad?now+7*864e5:null,ad?now+30*864e5:null,now,now);
+    run('INSERT INTO sessions(token_hash,name,role,exp,abs_exp,created_at,last_seen,device) VALUES(?,?,?,?,?,?,?,?)',sha(t),u.name,u.role,ad?now+7*864e5:null,ad?now+30*864e5:null,now,now,deviceOf(req)); // Phase 2: device column (sanitized UA)
     audit(u.name,'login_ok',{role:u.role});
     return send(res,200,{},undefined,{'Set-Cookie':'sid='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(ad?604800:34560000)+secure});
+  }
+  if(p==='/api/redeem'&&m==='POST'){ // Phase 2 (C1): PUBLIC one-time-code redemption. Atomic single-statement
+    // UPDATE..RETURNING (no TOCTOU: concurrent redeems serialize in SQLite; exactly one wins — a wrong or
+    // already-used code matches zero rows). Fail-closed without INVITE_PEPPER; flood control = per-IP limiter +
+    // GLOBAL failure cap (setup above), NOT per-invite counting (unenforceable: wrong code = zero rows).
+    if(!invitePepper){console.warn('redeem rejected from '+A.clientIp(req)+': INVITE_PEPPER not set (fail-closed)');return send(res,503,{})}
+    const rip=A.clientIp(req);
+    if(redeemLimit(redeemRate,rip,now)||redeemCap.locked(now))return send(res,429,{});
+    let rb={};try{rb=await read(req)}catch(_){} // garbage bodies degrade to 401, never 500 (external smoke requirement)
+    const code=typeof rb.code==='string'?rb.code.trim():'';
+    if(!/^[0-9]{8}$/.test(code)){redeemCap.noteFail(now);audit(null,'redeem_fail',{reason:'format',ip:rip});return send(res,401,{})}
+    const row=db.prepare('UPDATE invites SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>? RETURNING id,name').get(now,I.codeHash(invitePepper,code),now);
+    if(!row){ // bounded audit detail: one indexed read-only lookup classifies the miss; the client still gets a fixed 401
+      let reason='nomatch';const ex=q('SELECT used_at,expires_at FROM invites WHERE code_hash=?',I.codeHash(invitePepper,code))[0];
+      if(ex)reason=ex.used_at!=null?'used':(ex.expires_at<=now?'expired':'nomatch');
+      redeemCap.noteFail(now);audit(null,'redeem_fail',{reason:reason,ip:rip});return send(res,401,{})}
+    // Success. Role is HARDCODED 'cashier' (C2) — never derived from the invite name, so even a hand-inserted
+    // invite named 'admin' can never mint an admin session. Users row seeded INSERT OR IGNORE with an unguessable
+    // random password (password login stays uniformly scrypt'd — no NULL-hash crash, no timing oracle).
+    const us=crypto.randomBytes(16).toString('hex');
+    run('INSERT OR IGNORE INTO users VALUES(?,?,?,?)',row.name,'cashier',us,hash(crypto.randomBytes(32).toString('hex'),us));
+    const t=crypto.randomBytes(32).toString('hex');
+    // Permanent session (M1/PLAN): cashier exp=NULL + abs_exp=NULL; cookie Max-Age 34560000 (Phase 0 pattern);
+    // the daily throttled renewal is handled by the keep-alive block above (role!=='admin' path).
+    run('INSERT INTO sessions(token_hash,name,role,exp,abs_exp,created_at,last_seen,device) VALUES(?,?,?,?,?,?,?,?)',sha(t),row.name,'cashier',null,null,now,now,deviceOf(req));
+    audit(row.name,'invite_redeemed',{id:row.id,ip:rip}); // the code itself appears in no response, log, or audit row
+    return send(res,200,{},undefined,{'Set-Cookie':'sid='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000'+secure});
   }
   if(!user) return p.startsWith('/api/')?send(res,401,{}):send(res,302,'','text/plain',{Location:'/login'});
   const admin=user.role==='admin';
@@ -144,12 +226,59 @@ http.createServer(async(req,res)=>{try{
   const b=m==='GET'?{}:await read(req);
   if(p==='/api/logout'&&m==='POST'){run('DELETE FROM sessions WHERE token_hash=?',sha(token));renewals.delete(user.id);audit(user.name,'logout',{});return send(res,200,{},undefined,{'Set-Cookie':'sid=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict'+secure})}
   if(p==='/api/me') return send(res,200,{id:user.id,name:user.name,role:user.role}); // surrogate id only — never tokens
+  // --- Phase 2: admin session management (H1/M3/L2). Surrogate ids only — token_hash NEVER leaves the server
+  // (explicit column list; no SELECT *). `current` marks the caller's own session.
+  if(p==='/api/admin/sessions'&&m==='GET'){
+    if(!admin)return send(res,403,{});
+    return send(res,200,q('SELECT id,name,role,created_at,last_seen,last_order_at,device FROM sessions ORDER BY last_seen DESC').map(r=>({id:r.id,name:r.name,role:r.role,createdAt:r.created_at,lastSeen:r.last_seen,lastOrderAt:r.last_order_at,device:r.device,current:r.id===user.id})));
+  }
+  if(p==='/api/admin/sessions/revoke'&&m==='POST'){ // H1: revoke by surrogate id only. Self-revoke is refused — use /api/logout
+    if(!admin)return send(res,403,{});
+    const id=Number(b.id);
+    if(!Number.isInteger(id)||id<=0)return send(res,400,{error:'id'});
+    if(id===user.id)return send(res,400,{error:'self-revoke: use logout'});
+    const tgt=q('SELECT id,name FROM sessions WHERE id=?',id)[0];
+    if(!tgt)return send(res,404,{});
+    run('DELETE FROM sessions WHERE id=?',id);renewals.delete(id);
+    audit(user.name,'session_revoked',{id:id,name:tgt.name});
+    return send(res,200,{});
+  }
+  // --- Phase 2: invite issuance (admin-only). The plaintext code is returned ONCE and stored nowhere (HMAC only).
+  if(p==='/api/admin/invites'&&m==='POST'){
+    if(!admin)return send(res,403,{});
+    if(!invitePepper)return send(res,503,{}); // fail-closed (same posture as redemption)
+    const v=I.validateName(b.name);
+    if(!v.ok)return send(res,400,{error:v.err});
+    // collision regen scoped EXACTLY like the partial unique index (used_at IS NULL — expired-but-unused rows
+    // still occupy their slot, so they must count as taken or INSERT would throw SQLITE_CONSTRAINT).
+    const code=I.genCode(c=>!!q('SELECT 1 FROM invites WHERE code_hash=? AND used_at IS NULL',I.codeHash(invitePepper,c)).length);
+    if(!code)return send(res,500,{}); // 100 consecutive collisions in a 10^8 space — astronomically unlikely
+    const exp=now+I.INVITE_TTL_MS;
+    const iid=Number(run('INSERT INTO invites(name,code_hash,expires_at,issued_by,issued_at) VALUES(?,?,?,?,?)',v.name,I.codeHash(invitePepper,code),exp,user.name,now).lastInsertRowid);
+    audit(user.name,'invite_issued',{id:iid,name:v.name}); // the code itself is NEVER audited
+    return send(res,200,{id:iid,name:v.name,code:code,expiresAt:exp});
+  }
+  if(p==='/api/admin/invites/revoke'&&m==='POST'){ // M3: mis-issue / suspected interception — the code dies permanently
+    if(!admin)return send(res,403,{});
+    const id=Number(b.id);
+    if(!Number.isInteger(id)||id<=0)return send(res,400,{error:'id'});
+    const inv=q('SELECT id,used_at FROM invites WHERE id=?',id)[0];
+    if(!inv)return send(res,404,{});
+    if(inv.used_at!=null)return send(res,409,{error:'not outstanding'}); // already redeemed or revoked
+    // Mark used_at (the approved schema has no revoked_at column): the code can never redeem again (the redeem
+    // UPDATE's used_at IS NULL never matches), the partial-index slot frees for future codes, and the audit
+    // action (invite_revoked vs invite_redeemed) preserves the forensic distinction.
+    run('UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL',now,id);
+    audit(user.name,'invite_revoked',{id:id});
+    return send(res,200,{});
+  }
   if(p==='/api/state') return send(res,200,{settings:kv('settings',{}),prices:kv('prices',{}),zmark:kv('zmark',null),next:kv('seq_'+day(),0)+1});
   if(p==='/api/orderno'&&m==='POST'){const n=kv('seq_'+day(),0)+1;setKv('seq_'+day(),n);return send(res,200,{no:n})}
   if(p==='/api/orders'&&m==='POST'){ // Phase 1 (M2): shared strict validator. cashier = session identity name (Phase 2 invite names flow into the same column; imported legacy rows stay NULL — attribution unknown)
     const v=V.validateOrder(b);
     if(!v.ok)return send(res,400,{error:'invalid order: '+v.err});
     run('INSERT OR IGNORE INTO orders(id,createdAt,json,cashier,gross_halalas,payment_method) VALUES(?,?,?,?,?,?)',String(b.id),String(b.createdAt),JSON.stringify(b),user.name,V.grossHalalas(b.totals),V.payMethod(b.payment));
+    run('UPDATE sessions SET last_order_at=? WHERE id=?',now,user.id); // Phase 2 (L2): real activity signal, distinct from last_seen polling (bulk /api/import intentionally does not count — it is admin tooling, not shift activity)
     return send(res,200,{})}
   if(p==='/api/import'&&m==='POST'){ // Phase 1 (M2): same validator per order; a bad batch chunk is rejected whole (client alerts + stops)
     if(!admin)return send(res,403,{});

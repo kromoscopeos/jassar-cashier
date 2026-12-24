@@ -2,6 +2,7 @@
 <link rel="stylesheet" href="/server/pages.css">
 <h2>دخول كاشير شاي جسار</h2>
 <form id="f"><select id="n"><option value="cashier">كاشير</option><option value="admin">مدير</option></select>
-<input id="p" type="password" placeholder="كلمة المرور" required>
+<input id="c" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" placeholder="رمز الدخول (٨ أرقام)" aria-label="رمز الدخول">
+<input id="p" type="password" placeholder="كلمة المرور" required hidden>
 <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="رمز التحقق (٦ أرقام)" hidden> <button>دخول</button></form><p id="e"></p>
 <script src="/server/login.js"></script>
