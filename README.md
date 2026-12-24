@@ -24,10 +24,19 @@ Standalone point-of-sale for **Shay Jassar** café — Arabic RTL, offline-first
 
 لا يوجد خادم ولا تثبيت — افتح واستخدم.
 
+## وضع الخادم (اختياري) · Server mode (optional)
+
+مجلد `server/` يضيف تشغيلًا مشتركًا من خادم Node.js (SQLite): دخول بكلمة مرور (مدير/كاشير)، مزامنة الطلبات والإعدادات والأسعار بين الأجهزة، سجل مصروفات، ورفع تلقائي للطلبات المؤجلة عند انقطاع الإنترنت.
+التعليمات الكاملة في [`server/README.md`](server/README.md). الوضع الأساسي يظل بلا خادم كما في الأعلى.
+
+ولنقل الطلبات القديمة من جهاز قديم: افتح `export-old.html` (من نفس المتصفح)، نزّل ملف الطلبات، ثم استورده من وضع المدير.
+
 ## البنية · Structure
 
 ```
 index.html          shell (RTL layout, mounts modules)
+export-old.html     one-off page: export orders JSON from an old device for migration
+server/             optional Node server mode (server.js, sync.js, sw.js, login/manage, README)
 fonts.css           @font-face (Aref Ruqaa, Cairo, Riyal Sign ⃁)
 css/app.css         main styles + brand tokens
 css/modals.css      payment / receipt / report / settings modals

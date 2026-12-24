@@ -7,3 +7,6 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# Server data (SQLite db + backups) — never commit real orders
+data/
