@@ -215,6 +215,9 @@ button.jc-list-item:hover{border-color:var(--tan);background:var(--cream-2)}
 .jc-set-check input[type="checkbox"]{
   width:18px;height:18px;accent-color:var(--plum);cursor:pointer;flex:none;
 }
+.jc-set-note{
+  font-size:.78rem;font-weight:600;color:var(--mauve);line-height:1.7;
+}
 
 /* ============ motion / responsive ============ */
 @media (prefers-reduced-motion:reduce){

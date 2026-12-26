@@ -475,6 +475,21 @@
     html += '<label class="jc-set-check"><input type="checkbox" id="setAutoPrint"' + (s.autoPrint ? " checked" : "") + '> <span>' + t("autoPrintL") + "</span></label>";
     html += "</div>";
 
+    /* --- app / install shortcut (PWA) --- */
+    var pwa = root.JC && root.JC.pwa;
+    var standalone = !!(pwa && pwa.isStandalone && pwa.isStandalone());
+    html += '<div class="jc-set-group">';
+    html += '<div class="jc-set-head">' + t("setGroupApp") + "</div>";
+    if (standalone) {
+      html += '<div class="jc-set-note">' + t("appInstalled") + "</div>";
+    } else {
+      var nativeOk = !!(pwa && pwa.canPrompt && pwa.canPrompt());
+      html += '<button type="button" class="jc-btn-primary jc-set-install">' + t("addShortcut") + "</button>";
+      html += '<div class="jc-set-note" id="setInstallHint"' + (nativeOk ? " hidden" : "") + ">" +
+              t(pwa && pwa.isIOS && pwa.isIOS() ? "shortcutIos" : "shortcutOther") + "</div>";
+    }
+    html += "</div>";
+
     html += '<div class="jc-set-group">';
     html += '<div class="jc-set-head">' + t("shopInfo") + "</div>";
     var fields = [
@@ -493,6 +508,21 @@
     }
     html += "</div>";
     ref.body.innerHTML = html;
+
+    var installBtn = ref.body.querySelector(".jc-set-install");
+    if (installBtn) {
+      installBtn.addEventListener("click", function () {
+        var p = root.JC && root.JC.pwa;
+        if (!p || typeof p.install !== "function") return;
+        p.install().then(function (res) {
+          if (res === "accepted") { toast(t("shortcutAdded")); closeFlag("set"); return; }
+          if (res === "manual") { /* no native prompt (iOS/Firefox) → reveal the steps */
+            var hint = ref.body.querySelector("#setInstallHint");
+            if (hint) hint.hidden = false;
+          }
+        });
+      });
+    }
 
     ref.foot.innerHTML =
       '<button type="button" class="jc-btn jc-set-cancel">' + t("cancel") + "</button>" +

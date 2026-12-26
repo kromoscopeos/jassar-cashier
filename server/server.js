@@ -135,7 +135,7 @@ function revokeOtherAdminSessions(keepId){
   return rows.length;
 }
 if(adminCredChanged){const n=revokeOtherAdminSessions(null);if(n)console.log('sessions: revoked '+n+' admin session(s) after credential change (M3)');adminCredChanged=false;}
-const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2'};
+const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2','.webmanifest':'application/manifest+json; charset=utf-8'};
 const send=(res,code,body,type='application/json',h={})=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store',...h});res.end(type==='application/json'?JSON.stringify(body):body)};
 const read=req=>new Promise((ok,no)=>{let b='';req.on('data',c=>{b+=c;if(b.length>1e6){req.destroy();no()}});req.on('end',()=>{try{ok(JSON.parse(b||'{}'))}catch(e){no(e)}})});
 const file=(res,f)=>fs.readFile(f,(e,d)=>e?send(res,404,{}):send(res,200,d,TYPES[path.extname(f)]));
@@ -236,7 +236,8 @@ http.createServer(async(req,res)=>{try{
   const admin=user.role==='admin';
   if(p==='/'||p==='/index.html'){const h=fs.readFileSync(path.join(ROOT,'index.html'),'utf8').replace(/(<script src="js\/store\.js"><\/script>)/,'$1<script src="server/sync.js"></script>');return send(res,200,h,TYPES['.html'])}
   if(p==='/manage') return file(res,path.join(__dirname,'manage.html'));
-  if(p==='/sw.js'){const list=['/','/fonts.css','/server/sync.js','/server/login.js','/server/manage.js','/server/pages.css'];for(const d of ['css','js','assets/img','assets/fonts'])for(const n of fs.readdirSync(path.join(ROOT,d)))list.push('/'+d+'/'+n);return send(res,200,fs.readFileSync(path.join(__dirname,'sw.js'),'utf8').replace('__FILES__',JSON.stringify(list)),TYPES['.js'])}
+  if(p==='/manifest.webmanifest') return file(res,path.join(ROOT,'manifest.webmanifest')); // PWA manifest (names + icon URLs only — nothing secret)
+  if(p==='/sw.js'){const list=['/','/fonts.css','/manifest.webmanifest','/server/sync.js','/server/login.js','/server/manage.js','/server/pages.css'];for(const d of ['css','js','assets/img','assets/fonts'])for(const n of fs.readdirSync(path.join(ROOT,d)))list.push('/'+d+'/'+n);return send(res,200,fs.readFileSync(path.join(__dirname,'sw.js'),'utf8').replace('__FILES__',JSON.stringify(list)),TYPES['.js'])}
   if(SRV[p]) return file(res,path.join(__dirname,SRV[p]));
   if(/^\/(fonts\.css|(css|js|assets)\/[\w\-./]+)$/.test(p)&&!p.includes('..')) return file(res,path.join(ROOT,p));
   const b=m==='GET'?{}:await read(req);
