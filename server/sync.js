@@ -94,6 +94,13 @@ S.getZMark=function(){return cache.zmark};
 S.setZMark=function(v){if(queue().length){alert('انتظر رفع الطلبات قبل إقفال الوردية');throw new Error('queue')}api('/api/zmark',{v:v});refresh();return v};
 var prices=cache.prices;
 JC.DATA.ITEMS.forEach(function(it){var p=prices[it.id];if(!p)return;if(it.variants)it.variants.forEach(function(v,i){v.price=p[i]});else it.price=p[0]});
+/* Admin-added custom menu (kv 'menu' via /api/state): merge categories first (catCard renders a
+ * text-only card for categories without artwork), then items. Built-ins win on id collision —
+ * server-generated cx-/cat- prefixes make collisions impossible in practice. Applied on page
+ * refresh, same posture as the price overrides above; offline cache carries the menu too. */
+var menu=(cache.menu&&Array.isArray(cache.menu.items)&&Array.isArray(cache.menu.cats))?cache.menu:{items:[],cats:[]};
+menu.cats.forEach(function(c){if(c&&typeof c.id==='string'&&typeof c.name==='string'&&!JC.DATA.CATEGORIES.some(function(x){return x.id===c.id}))JC.DATA.CATEGORIES.push({id:c.id,name:c.name})});
+menu.items.forEach(function(it){if(it&&typeof it.id==='string'&&typeof it.name==='string'&&typeof it.cat==='string'&&!JC.DATA.ITEMS.some(function(x){return x.id===it.id}))JC.DATA.ITEMS.push(it)});
 var b=document.createElement('a');b.className='rail-btn';b.href='/manage';b.title='المصروفات والإدارة';b.textContent='﷼';
 var out=document.getElementById('railLogout');out.parentNode.insertBefore(b,out);
 out.addEventListener('click',function(){if(queue().length)return alert('فيه طلبات ما انرفعت، لا تسجل خروج الحين');api('/api/logout',{});location.href='/login'});

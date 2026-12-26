@@ -84,3 +84,11 @@ tbody tr:hover{background:var(--cream)}
 .code-meta{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
 .count{color:var(--camel-ink);font-weight:700}
 .count.low{color:var(--danger)}
+
+/* menu section: free-form price tiers + custom items table */
+.mn-form{max-width:640px}
+.tier-row{gap:8px}
+.tier-row .mn-label{flex:1;min-width:140px}
+.col label.chk{flex-direction:row;align-items:center;gap:6px}
+.mn-sub{color:var(--muted);font-size:.85rem;display:block}
+td .btn+.btn{margin-inline-start:6px}

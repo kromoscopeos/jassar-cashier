@@ -3,6 +3,7 @@ const {DatabaseSync}=require('node:sqlite');
 const A=require('./totp'); // Phase 0: zero-dep TOTP/base32/bounded-map/client-IP helpers
 const V=require('./validate'),R=require('./retention'); // Phase 1: shared validators + backup retention (audit M2/M4)
 const I=require('./invites'); // Phase 2: one-time invite code helpers (HMAC hash, name guard, redeem limiters)
+const M=require('./menu'); // Menu: admin-added custom items + categories (strict validator, kv shape guard)
 const ROOT=path.join(__dirname,'..'),DATA=process.env.DATA_DIR||path.join(ROOT,'data');
 fs.mkdirSync(path.join(DATA,'backups'),{recursive:true});
 const db=new DatabaseSync(path.join(DATA,'jassar.db'));
@@ -328,7 +329,58 @@ http.createServer(async(req,res)=>{try{
     const n=revokeOtherAdminSessions(user.id);
     return send(res,200,{revoked:n});
   }
-  if(p==='/api/state') return send(res,200,{settings:kv('settings',{}),prices:kv('prices',{}),zmark:kv('zmark',null),next:kv('seq_'+day(),0)+1});
+  // --- Menu: admin-added custom items (name + free-form price tiers) stored in kv 'menu' as {items,cats}.
+  // Server-side authority: only admins mutate; ids are server-generated (cx-/cat- prefixes) so built-in
+  // items (PRICE_KEYS) can never be touched through these routes. Cashier devices pick changes up via
+  // /api/state.menu on page refresh — same posture as the price-override kv.
+  // menuKv: kv() JSON.parses without a guard, so a hand-corrupted 'menu' value would 500 the route —
+  // read it defensively and let menuState() degrade it to an empty menu instead.
+  const menuKv=()=>{let raw=null;try{raw=kv('menu',null)}catch(_){}return M.menuState(raw)};
+  if(p==='/api/admin/menu'&&m==='POST'){
+    if(!admin)return send(res,403,{});
+    const cur=menuKv();
+    const v=M.validateMenuItem(b,cur);
+    if(!v.ok)return send(res,400,{error:v.err});
+    let items=cur.items,cats=cur.cats,id=null;
+    if(b.id!=null){ // update: id must be a custom cx- id that exists (built-ins are unreachable)
+      if(typeof b.id!=='string'||!M.ID_RE.test(b.id))return send(res,400,{error:'id'});
+      const ix=items.findIndex(x=>x&&x.id===b.id);
+      if(ix<0)return send(res,404,{});
+      id=b.id;v.item.id=id;
+      items=items.slice();items[ix]=v.item;
+    }else{
+      if(items.length>=M.LIMITS.items)return send(res,400,{error:'cap'});
+      const taken=new Set(PRICE_KEYS);items.forEach(x=>x&&taken.add(x.id));
+      id=M.genId('cx',taken);
+      if(!id)return send(res,500,{});
+      v.item.id=id;
+      items=items.concat([v.item]);
+    }
+    if(v.newCatName){ // brand-new category: cap + generated id, then the item points at it
+      if(cats.length>=M.LIMITS.cats)return send(res,400,{error:'catCap'});
+      const cid=M.genId('cat',new Set(cats.map(c=>c&&c.id)));
+      if(!cid)return send(res,500,{});
+      v.item.cat=cid;
+      cats=cats.concat([{id:cid,name:v.newCatName}]);
+    }
+    cats=M.pruneCats(cats,items); // custom cats left empty by a move/delete disappear (no empty cards on tills)
+    setKv('menu',{items:items,cats:cats});
+    audit(user.name,b.id!=null?'menu_update':'menu_add',{id:id,name:v.item.name});
+    return send(res,200,{id:id});
+  }
+  if(p==='/api/admin/menu/delete'&&m==='POST'){
+    if(!admin)return send(res,403,{});
+    const id=typeof b.id==='string'?b.id:'';
+    if(!M.ID_RE.test(id))return send(res,400,{error:'id'}); // built-in ids can never match cx- prefix
+    const cur=menuKv();
+    const ix=cur.items.findIndex(x=>x&&x.id===id);
+    if(ix<0)return send(res,404,{});
+    const items=cur.items.slice();const rm=items.splice(ix,1)[0];
+    setKv('menu',{items:items,cats:M.pruneCats(cur.cats,items)});
+    audit(user.name,'menu_delete',{id:id,name:rm.name});
+    return send(res,200,{});
+  }
+  if(p==='/api/state') return send(res,200,{settings:kv('settings',{}),prices:kv('prices',{}),menu:menuKv(),zmark:kv('zmark',null),next:kv('seq_'+day(),0)+1});
   if(p==='/api/orderno'&&m==='POST'){const n=kv('seq_'+day(),0)+1;setKv('seq_'+day(),n);return send(res,200,{no:n})}
   if(p==='/api/orders'&&m==='POST'){ // Phase 1 (M2): shared strict validator. cashier = session identity name (Phase 2 invite names flow into the same column; imported legacy rows stay NULL — attribution unknown)
     const v=V.validateOrder(b);

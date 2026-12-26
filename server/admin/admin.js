@@ -40,6 +40,7 @@
       else if (t.dataset.sec === "devices") loadDevices();
       else if (t.dataset.sec === "audit") loadAudit();
       else if (t.dataset.sec === "data") loadPrices();
+      else if (t.dataset.sec === "menu") loadMenu();
     });
   });
 
@@ -231,7 +232,233 @@
     }
   });
 
-  /* ---------------- e. security: password change ---------------- */
+  /* ---------------- e. menu: custom items with free-form price tiers ----------------
+   * Server is the only authority (server/menu.js): this section collects input and shows the
+   * server's fixed error labels. All rendering is textContent/createElement — item names are
+   * admin input and must never be injected as HTML anywhere (CSP + innerHTML sinks). */
+  var mnState = { items: [], cats: [] };
+  var mnEditId = null;
+  function mnErrText(field) {
+    var map = {
+      name: "اسم العنصر مطلوب (حتى 60 خانة، بدون رموز)",
+      sub: "الوصف غير صالح (حتى 60 خانة)",
+      cat: "الفئة غير صالحة",
+      newCat: "اسم الفئة الجديدة غير صالح (حتى 40 خانة)",
+      catCap: "وصل الحد الأقصى للفئات المضافة (20)",
+      tiers: "أضف سعرًا واحدًا على الأقل (حتى 8 مستويات)",
+      tier: "صف السعر غير صالح",
+      label: "التسمية غير صالحة — التسميات مطلوبة عند وجود أكثر من سعر (حتى 40 خانة)",
+      price: "السعر يجب أن يكون رقمًا بين 0 و100000",
+      cap: "وصل الحد الأقصى للعناصر المضافة (200)",
+      id: "معرف العنصر غير صالح"
+    };
+    return map[field] || "تعذر الحفظ — تحقق من الحقول";
+  }
+  /* api() variant that keeps the server's fixed error label for field-level messages */
+  function mnApi(u, body) {
+    return fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) {
+        if (r.status === 401) { location = "/login?next=%2Fadmin"; throw new Error("reauth"); }
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) { var e = new Error("http " + r.status); e.field = j && j.error; throw e; }
+          return j;
+        });
+      });
+  }
+  function mnCatName(id) {
+    var i;
+    for (i = 0; i < JC.DATA.CATEGORIES.length; i++) if (JC.DATA.CATEGORIES[i].id === id) return JC.DATA.CATEGORIES[i].name;
+    for (i = 0; i < mnState.cats.length; i++) if (mnState.cats[i].id === id) return mnState.cats[i].name;
+    return id;
+  }
+  function loadMenu() {
+    api("/api/state").then(function (st) {
+      mnState = st.menu && Array.isArray(st.menu.items) && Array.isArray(st.menu.cats) ? st.menu : { items: [], cats: [] };
+      mnRenderCats();
+      mnRenderTable();
+    }).catch(function () { /* 401 already redirected */ });
+  }
+  function mnRenderCats() {
+    var sel = $("mn-cat"), cur = sel.value;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    JC.DATA.CATEGORIES.forEach(function (c) {
+      var o = document.createElement("option");
+      o.value = c.id; o.textContent = c.name;
+      sel.appendChild(o);
+    });
+    mnState.cats.forEach(function (c) {
+      var o = document.createElement("option");
+      o.value = c.id; o.textContent = c.name + " (مضافة)";
+      sel.appendChild(o);
+    });
+    var o2 = document.createElement("option");
+    o2.value = "__new"; o2.textContent = "＋ فئة جديدة…";
+    sel.appendChild(o2);
+    if (cur) sel.value = cur; /* keep selection across refreshes when the option still exists */
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+    mnSyncNewCat();
+  }
+  function mnSyncNewCat() { $("mn-newcat-wrap").hidden = $("mn-cat").value !== "__new"; }
+  $("mn-cat").addEventListener("change", mnSyncNewCat);
+  function mnAddTier(label, price) {
+    var box = $("mn-tiers");
+    if (box.children.length >= 8) return;
+    var row = document.createElement("div");
+    row.className = "row tier-row";
+    var li = document.createElement("input");
+    li.type = "text"; li.className = "mn-label"; li.maxLength = 40;
+    li.placeholder = "التسمية (مثل: قزاز كبير)";
+    li.value = label || "";
+    var pi = document.createElement("input");
+    pi.type = "number"; pi.className = "mn-price p num"; pi.step = "0.01"; pi.min = "0"; pi.max = "100000";
+    pi.placeholder = "السعر";
+    if (price != null) pi.value = price;
+    var rm = document.createElement("button");
+    rm.type = "button"; rm.className = "btn danger sm"; rm.textContent = "حذف";
+    rm.addEventListener("click", function () {
+      if (box.children.length > 1) box.removeChild(row);
+      mnSyncTierAdd();
+    });
+    row.appendChild(li); row.appendChild(pi); row.appendChild(rm);
+    box.appendChild(row);
+    mnSyncTierAdd();
+  }
+  function mnSyncTierAdd() { $("mn-tier-add").disabled = $("mn-tiers").children.length >= 8; }
+  $("mn-tier-add").addEventListener("click", function () { mnAddTier("", null); });
+  function mnSyncFree() {
+    var free = $("mn-free").checked;
+    $("mn-tiers").hidden = free;
+    $("mn-tier-tools").hidden = free;
+  }
+  $("mn-free").addEventListener("change", mnSyncFree);
+  function mnCollectTiers() {
+    var out = [], rows = $("mn-tiers").children;
+    for (var i = 0; i < rows.length; i++) {
+      var li = rows[i].children[0], pi = rows[i].children[1];
+      out.push({ label: li.value.trim(), price: pi.value === "" ? null : Number(pi.value) });
+    }
+    return out;
+  }
+  function mnResetForm() {
+    mnEditId = null;
+    $("mn-name").value = "";
+    $("mn-sub").value = "";
+    $("mn-free").checked = false;
+    $("mn-cat").selectedIndex = 0;
+    $("mn-newcat").value = "";
+    $("mn-tiers").innerHTML = "";
+    mnAddTier("", null);
+    mnSyncFree();
+    mnSyncNewCat();
+    $("mn-save").textContent = "إضافة العنصر";
+    $("mn-cancel").hidden = true;
+    $("mn-err").hidden = true;
+  }
+  $("mn-cancel").addEventListener("click", mnResetForm);
+  function mnEdit(it) {
+    mnEditId = it.id;
+    $("mn-name").value = it.name;
+    $("mn-sub").value = it.sub || "";
+    $("mn-free").checked = !!it.free;
+    var sel = $("mn-cat");
+    sel.value = it.cat;
+    if (sel.value !== it.cat) sel.selectedIndex = 0; /* safety: option missing (pruned cat) */
+    $("mn-tiers").innerHTML = "";
+    if (!it.free) {
+      if (it.variants) it.variants.forEach(function (v) { mnAddTier(v.label, v.price); });
+      else mnAddTier("", it.price);
+    }
+    if (!$("mn-tiers").children.length) mnAddTier("", null);
+    mnSyncFree();
+    mnSyncNewCat();
+    $("mn-save").textContent = "حفظ التعديل";
+    $("mn-cancel").hidden = false;
+    $("mn-err").hidden = true;
+    $("mn-name").focus();
+  }
+  function mnPriceFrag(it) {
+    var frag = document.createDocumentFragment();
+    if (it.free) { frag.appendChild(document.createTextNode("مجانًا")); return frag; }
+    var parts = it.variants || [{ label: "", price: it.price }];
+    parts.forEach(function (v, i) {
+      if (i) frag.appendChild(document.createTextNode(" · "));
+      if (v.label) frag.appendChild(document.createTextNode(v.label + " "));
+      var s = document.createElement("span");
+      s.className = "num"; s.dir = "ltr";
+      s.textContent = "⃁ " + v.price; /* U+20C1 RIYAL SIGN — same convention as js/data.js */
+      frag.appendChild(s);
+    });
+    return frag;
+  }
+  function mnRenderTable() {
+    var tb = $("mn-t").querySelector("tbody");
+    tb.innerHTML = "";
+    if (!mnState.items.length) {
+      var tr0 = tb.insertRow();
+      var td0 = tr0.insertCell();
+      td0.colSpan = 4; td0.className = "hint";
+      td0.textContent = "لا توجد عناصر مضافة بعد";
+      return;
+    }
+    mnState.items.forEach(function (it) {
+      var tr = tb.insertRow();
+      var tdN = tr.insertCell();
+      tdN.textContent = it.name;
+      if (it.sub) {
+        var s = document.createElement("span");
+        s.className = "mn-sub";
+        s.textContent = it.sub;
+        tdN.appendChild(s);
+      }
+      cell(tr, mnCatName(it.cat));
+      var tdP = tr.insertCell();
+      tdP.appendChild(mnPriceFrag(it));
+      var act = tr.insertCell();
+      var be = document.createElement("button");
+      be.type = "button"; be.className = "btn sm"; be.textContent = "تعديل";
+      be.addEventListener("click", function () { mnEdit(it); });
+      var bd = document.createElement("button");
+      bd.type = "button"; bd.className = "btn danger sm"; bd.textContent = "حذف";
+      bd.addEventListener("click", function () {
+        if (!confirm("حذف العنصر «" + it.name + "»؟")) return;
+        mnApi("/api/admin/menu/delete", { id: it.id }).then(function () {
+          if (mnEditId === it.id) mnResetForm();
+          loadMenu();
+        }).catch(function (e) {
+          if (e.message === "reauth") return;
+          alert(e.message === "http 404" ? "العنصر محذوف بالفعل — تم التحديث" : "تعذر الحذف");
+        });
+      });
+      act.appendChild(be);
+      act.appendChild(bd);
+    });
+  }
+  $("mn-f").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var errEl = $("mn-err");
+    errEl.hidden = true;
+    var body = { name: $("mn-name").value.trim(), sub: $("mn-sub").value.trim(), free: $("mn-free").checked };
+    var catV = $("mn-cat").value;
+    if (catV === "__new") body.newCat = $("mn-newcat").value.trim();
+    else body.cat = catV;
+    if (!body.free) body.tiers = mnCollectTiers();
+    if (mnEditId) body.id = mnEditId;
+    mnApi("/api/admin/menu", body).then(function () {
+      var wasEdit = !!mnEditId;
+      mnResetForm();
+      loadMenu();
+      var m = $("mn-msg");
+      m.textContent = wasEdit ? "تم حفظ التعديل — حدّث صفحة الكاشير لتطبيقه على الأجهزة."
+        : "تمت إضافة العنصر — حدّث صفحة الكاشير لتظهر على الأجهزة.";
+      m.hidden = false;
+    }).catch(function (e) {
+      if (e.message === "reauth") return;
+      errEl.textContent = e.field ? mnErrText(e.field) : (e.message === "http 404" ? "العنصر غير موجود — حدّث الصفحة" : "تعذر الحفظ");
+      errEl.hidden = false;
+    });
+  });
+
+  /* ---------------- f. security: password change ---------------- */
   $("pw-f").addEventListener("submit", async function (ev) {
     ev.preventDefault();
     var msg = $("pw-msg");
@@ -254,6 +481,11 @@
   $("out").addEventListener("click", function () {
     api("/api/logout", {}).then(function () { location = "/login"; }).catch(function () { location = "/login"; });
   });
+
+  /* initial setup: the menu form starts with one empty tier row; sections load on tab click */
+  mnAddTier("", null);
+  mnSyncFree();
+  mnSyncNewCat();
 
   /* initial load: cashiers section is the default tab */
   loadInvites();

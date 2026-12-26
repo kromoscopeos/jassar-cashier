@@ -22,6 +22,7 @@
   <button type="button" class="tab" data-sec="devices">الأجهزة</button>
   <button type="button" class="tab" data-sec="audit">السجل</button>
   <button type="button" class="tab" data-sec="data">البيانات</button>
+  <button type="button" class="tab" data-sec="menu">المنيو</button>
   <button type="button" class="tab" data-sec="security">الأمان</button>
 </nav>
 
@@ -101,7 +102,37 @@
     <p id="imp-msg" class="hint"></p>
   </section>
 
-  <!-- e. الأمان: تغيير كلمة المرور من اللوحة؛ تدوير TOTP لا يتم من هنا (C3) -->
+  <!-- e. المنيو: عناصر مضافة يدوياً بأسعار حرة (تسمية + سعر لكل مستوى) — تظهر للكاشير عند التحديث -->
+  <section id="sec-menu" class="sec" hidden>
+    <h2>إضافة عنصر جديد</h2>
+    <p class="hint">العنصر المضاف يظهر على أجهزة الكاشير بعد تحديث الصفحة. السعر يكون واحدًا أو عدة مستويات بتسميات حرة (مثل: قزاز كبير، قزاز صغير، ورق كبير، ورق صغير). تعديل أسعار العناصر الأصلية يبقى في قسم «البيانات».</p>
+    <form id="mn-f" class="col mn-form">
+      <label>اسم العنصر<input id="mn-name" type="text" maxlength="60" required></label>
+      <label>الفئة<select id="mn-cat" required></select></label>
+      <label id="mn-newcat-wrap" hidden>اسم الفئة الجديدة<input id="mn-newcat" type="text" maxlength="40"></label>
+      <label>وصف اختياري (تحت الاسم)<input id="mn-sub" type="text" maxlength="60"></label>
+      <div id="mn-tiers" aria-label="مستويات السعر"></div>
+      <div class="row" id="mn-tier-tools">
+        <button id="mn-tier-add" type="button" class="btn sm">+ إضافة سعر</button>
+      </div>
+      <label class="chk"><input id="mn-free" type="checkbox"> عنصر مجاني (إضافة)</label>
+      <p id="mn-err" class="err" hidden></p>
+      <div class="row">
+        <button id="mn-save" type="submit" class="btn primary">إضافة العنصر</button>
+        <button id="mn-cancel" type="button" class="btn" hidden>إلغاء التعديل</button>
+      </div>
+    </form>
+    <h2>العناصر المضافة</h2>
+    <div class="table-wrap">
+      <table id="mn-t">
+        <thead><tr><th>الاسم</th><th>الفئة</th><th>الأسعار</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p id="mn-msg" class="hint" hidden></p>
+  </section>
+
+  <!-- f. الأمان: تغيير كلمة المرور من اللوحة؛ تدوير TOTP لا يتم من هنا (C3) -->
   <section id="sec-security" class="sec" hidden>
     <h2>كلمة مرور المدير</h2>
     <p class="hint">بعد التغيير تُلغى جلسات المدير الأخرى تلقائياً (تبقى جلستك الحالية). كلمة المرور الجديدة: 12–128 خانة بدون أحرف تحكم.</p>
