@@ -1,4 +1,7 @@
-/* js/receipt.js — Arabic 80mm thermal receipt: markup builder, preview modal, print (Agent B) */
+/* js/receipt.js — 80mm thermal receipt: markup builder, preview modal, print (Agent B).
+   Bilingual: labels via JC.i18n.t(); direction follows the active language
+   (dir attr on the receipt root + print.css [dir] scoping). The footer follows
+   the language too: receiptFooterEn when set (en), receiptFooter otherwise. */
 (function (root) {
   "use strict";
   root.JC = root.JC || {};
@@ -7,6 +10,20 @@
    * Module-local helpers — everything lives inside this IIFE; classic
    * scripts share global scope, so zero top-level declarations.
    * ------------------------------------------------------------------ */
+
+  function i18n() { return root.JC && root.JC.i18n; }
+  function t(key, vars) {
+    var m = i18n();
+    return (m && typeof m.t === "function") ? m.t(key, vars) : key;
+  }
+  function isEn() {
+    var m = i18n();
+    return !!(m && typeof m.isEn === "function" && m.isEn());
+  }
+  function intlLocale() {
+    var m = i18n();
+    return (m && typeof m.intlLocale === "function") ? m.intlLocale() : "ar-SA-u-ca-gregory-nu-latn";
+  }
 
   function esc(v) {
     return String(v == null ? "" : v)
@@ -80,7 +97,7 @@
 
   var SETTING_KEYS = [
     "nameAr", "nameEn", "address", "phone", "crNumber", "vatNumber",
-    "receiptFooter", "vatRate", "vatInclusive", "autoPrint",
+    "receiptFooter", "receiptFooterEn", "vatRate", "vatInclusive", "autoPrint",
   ];
 
   /* Merge the passed settings over JC.DATA.DEFAULT_SETTINGS / JC.DATA.CAFE
@@ -102,10 +119,12 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Date/time — ar-SA gregorian with Latin digits; manual Latin fallback.
+   * Date/time — locale follows the language (ar gregorian w/ Latin digits
+   * or en-GB); manual Latin fallback when Intl is unavailable.
    * ------------------------------------------------------------------ */
 
   var dtFormatter = null;
+  var dtFormatterLang = null;
 
   /* -> { txt, latin }. latin:true = pure ASCII, so the caller can wrap it
      in a .num (direction:ltr) isolate span. */
@@ -113,13 +132,12 @@
     var d = iso ? new Date(iso) : new Date();
     if (isNaN(d.getTime())) d = new Date();
     try {
-      if (!dtFormatter) {
-        dtFormatter = new Intl.DateTimeFormat(
-          "ar-SA-u-ca-gregory-nu-latn",
-          { dateStyle: "full", timeStyle: "short" }
-        );
+      var loc = intlLocale();
+      if (!dtFormatter || dtFormatterLang !== loc) {
+        dtFormatter = new Intl.DateTimeFormat(loc, { dateStyle: "full", timeStyle: "short" });
+        dtFormatterLang = loc;
       }
-      return { txt: dtFormatter.format(d), latin: false };
+      return { txt: dtFormatter.format(d), latin: loc.indexOf("ar") !== 0 };
     } catch (e) {
       /* Intl unavailable/failed — manual Latin dd/mm/yyyy h:mm aa */
     }
@@ -142,23 +160,29 @@
     var h = '<div class="jc-r-head">';
     var nameAr = trimStr(s.nameAr);
     var nameEn = trimStr(s.nameEn);
-    if (nameAr) h += '<div class="jc-r-name">' + esc(nameAr) + "</div>";
-    if (nameEn) h += '<div class="jc-r-name-en" dir="ltr">' + esc(nameEn) + "</div>";
+    if (isEn()) {
+      /* English receipt: Latin name primary, Arabic name as a sub-line */
+      if (nameEn) h += '<div class="jc-r-name jc-r-name-latin" dir="ltr">' + esc(nameEn) + "</div>";
+      if (nameAr) h += '<div class="jc-r-name-sub" dir="rtl">' + esc(nameAr) + "</div>";
+    } else {
+      if (nameAr) h += '<div class="jc-r-name">' + esc(nameAr) + "</div>";
+      if (nameEn) h += '<div class="jc-r-name-en" dir="ltr">' + esc(nameEn) + "</div>";
+    }
     var address = trimStr(s.address);
     var phone = trimStr(s.phone);
     var cr = trimStr(s.crNumber);
     var vatNo = trimStr(s.vatNumber);
     if (address) h += '<div class="jc-r-info">' + esc(address) + "</div>";
-    if (phone) h += '<div class="jc-r-info">' + esc("هاتف: " + phone) + "</div>";
-    if (cr) h += '<div class="jc-r-info">' + esc("س.ت: " + cr) + "</div>";
-    if (vatNo) h += '<div class="jc-r-info">' + esc("الرقم الضريبي: " + vatNo) + "</div>";
+    if (phone) h += '<div class="jc-r-info">' + esc(t("phonePrefix") + phone) + "</div>";
+    if (cr) h += '<div class="jc-r-info">' + esc(t("crPrefix") + cr) + "</div>";
+    if (vatNo) h += '<div class="jc-r-info">' + esc(t("vatNoPrefix") + vatNo) + "</div>";
     return h + "</div>";
   }
 
   function orderTypeText(order) {
-    if (order.orderType === "takeaway") return "سفري";
+    if (order.orderType === "takeaway") return t("takeawayWord");
     var table = trimStr(order.table);
-    return table ? "جلسة — " + esc(table) : "جلسة";
+    return table ? t("dineinTable", { t: esc(table) }) : t("dineinWord");
   }
 
   function metaRows(order) {
@@ -166,9 +190,9 @@
     if (!noStr && order.no != null) noStr = String(order.no);
     var dt = formatDateTime(order.createdAt);
     var dtHtml = dt.latin ? numSpan(dt.txt) : "<span>" + esc(dt.txt) + "</span>";
-    return kv("رقم الطلب", numSpan("#" + noStr))
-      + kv("التاريخ والوقت", dtHtml)
-      + kv("نوع الطلب", "<span>" + orderTypeText(order) + "</span>");
+    return kv(t("orderNoK"), numSpan("#" + noStr))
+      + kv(t("dateTimeK"), dtHtml)
+      + kv(t("orderTypeK"), "<span>" + orderTypeText(order) + "</span>");
   }
 
   function linesRows(order) {
@@ -185,7 +209,7 @@
             ? '<span class="jc-r-var"> (' + esc(l.variant) + ")</span>"
             : "");
       var amtHtml = isFree
-        ? '<span class="jc-r-free">مجاني</span>'
+        ? '<span class="jc-r-free">' + t("freeK") + "</span>"
         : numSpan(money(gross));
       out += '<div class="jc-r-line">'
         + '<span class="jc-r-line-main">'
@@ -203,9 +227,9 @@
      (no totals AND no VAT engine): plain sum — the display formatter then
      degrades to toFixed(2). The engine is never re-implemented here. */
   function resolveTotals(order, settings) {
-    var t = order && order.totals;
-    if (t && isNum(t.net) && isNum(t.vat) && isNum(t.gross)) {
-      return { net: t.net, vat: t.vat, gross: t.gross };
+    var t2 = order && order.totals;
+    if (t2 && isNum(t2.net) && isNum(t2.vat) && isNum(t2.gross)) {
+      return { net: t2.net, vat: t2.vat, gross: t2.gross };
     }
     var lines = Array.isArray(order.lines) ? order.lines : [];
     var api = vatApi();
@@ -237,11 +261,11 @@
   }
 
   function totalsRows(order, settings) {
-    var t = resolveTotals(order, settings);
+    var totals = resolveTotals(order, settings);
     var pct = vatPctText(settings);
-    return kv("الإجمالي قبل الضريبة", numSpan(money(t.net)))
-      + kv("ضريبة القيمة المضافة " + pct + "%", numSpan(money(t.vat)))
-      + kv("الإجمالي شامل الضريبة", numSpan(money(t.gross)), "jc-r-total");
+    return kv(t("subtotal"), numSpan(money(totals.net)))
+      + kv(t("vatLabel", { pct: pct }), numSpan(money(totals.vat)))
+      + kv(t("totalIncl"), numSpan(money(totals.gross)), "jc-r-total");
   }
 
   function paymentRows(order) {
@@ -249,27 +273,29 @@
     if (!p || typeof p !== "object") return "";
     var method = p.method ? String(p.method) : "";
     var label;
-    if (method === "cash") label = "نقدًا";
-    else if (method === "card") label = "شبكة";
-    else if (method === "split") label = "تقسيم (نقد + شبكة)";
+    if (method === "cash") label = t("cashWord");
+    else if (method === "card") label = t("cardWord");
+    else if (method === "split") label = t("splitFull");
     else return "";
-    var rows = kv("الدفع", "<span>" + esc(label) + "</span>");
+    var rows = kv(t("paymentK"), "<span>" + esc(label) + "</span>");
     var gross = order.totals && isNum(order.totals.gross) ? order.totals.gross : 0;
     if (method === "cash") {
-      if (isNum(p.tendered)) rows += kv("المدفوع", numSpan(money(p.tendered)));
-      if (isNum(p.change)) rows += kv("الباقي", numSpan(money(p.change)));
+      if (isNum(p.tendered)) rows += kv(t("tenderedK"), numSpan(money(p.tendered)));
+      if (isNum(p.change)) rows += kv(t("changeK"), numSpan(money(p.change)));
     } else if (method === "card") {
       var cardAmt = isNum(p.cardAmount) ? p.cardAmount : gross;
-      rows += kv("مدفوع شبكة", numSpan(money(cardAmt)));
+      rows += kv(t("cardPaidK"), numSpan(money(cardAmt)));
     } else { /* split */
-      if (isNum(p.cashAmount)) rows += kv("نقدًا", numSpan(money(p.cashAmount)));
-      if (isNum(p.cardAmount)) rows += kv("شبكة", numSpan(money(p.cardAmount)));
+      if (isNum(p.cashAmount)) rows += kv(t("cashWord"), numSpan(money(p.cashAmount)));
+      if (isNum(p.cardAmount)) rows += kv(t("cardWord"), numSpan(money(p.cardAmount)));
     }
     return rows;
   }
 
   function footerHtml(s) {
-    var f = trimStr(s.receiptFooter);
+    /* English receipts use the EN footer when set; otherwise fall back to the
+       (Arabic) footer rather than printing nothing. */
+    var f = isEn() ? (trimStr(s.receiptFooterEn) || trimStr(s.receiptFooter)) : trimStr(s.receiptFooter);
     return f ? '<div class="jc-r-foot">' + esc(f) + "</div>" : "";
   }
 
@@ -280,7 +306,8 @@
   function buildHTML(order, settings) {
     var s = resolveSettings(settings);
     var o = order && typeof order === "object" ? order : {};
-    var html = '<div class="jc-receipt" dir="rtl">'
+    var dir = isEn() ? "ltr" : "rtl";
+    var html = '<div class="jc-receipt" dir="' + dir + '">'
       + headerHtml(s)
       + sep()
       + '<div class="jc-r-meta">' + metaRows(o) + "</div>"
@@ -312,14 +339,27 @@
     return '<div class="jc-modal open" id="receiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle">'
       + '<div class="jc-modal-card">'
       + '<div class="jc-modal-head">'
-      + '<h3 id="receiptModalTitle">الفاتورة</h3>'
-      + '<button type="button" class="jc-btn-ghost" data-jc-r="close" aria-label="إغلاق">✕</button>'
+      + '<h3 id="receiptModalTitle">' + esc(t("receiptTitle")) + "</h3>"
+      + '<button type="button" class="jc-btn-ghost" data-jc-r="close" aria-label="' + esc(t("closeWord")) + '">✕</button>'
       + "</div>"
       + '<div class="jc-modal-body" data-jc-r="body"></div>'
       + '<div class="jc-modal-foot">'
-      + '<button type="button" class="jc-btn jc-btn-primary" data-jc-r="print">طباعة</button>'
-      + '<button type="button" class="jc-btn" data-jc-r="close">إغلاق</button>'
+      + '<button type="button" class="jc-btn jc-btn-primary" data-jc-r="print">' + esc(t("printWord")) + "</button>"
+      + '<button type="button" class="jc-btn" data-jc-r="close">' + esc(t("closeWord")) + "</button>"
       + "</div></div></div>";
+  }
+
+  /* The modal chrome is built once and cached — re-label it whenever a
+     preview opens so a language switch never leaves stale buttons. */
+  function retextModal(modal) {
+    var title = modal.querySelector("#receiptModalTitle");
+    if (title) title.textContent = t("receiptTitle");
+    var x = modal.querySelector(".jc-btn-ghost[data-jc-r='close']");
+    if (x) x.setAttribute("aria-label", t("closeWord"));
+    var print = modal.querySelector("[data-jc-r='print']");
+    if (print) print.textContent = t("printWord");
+    var close = modal.querySelector(".jc-modal-foot [data-jc-r='close']");
+    if (close) close.textContent = t("closeWord");
   }
 
   function closeModal() {
@@ -334,9 +374,9 @@
 
   function wireModal(modal) {
     modal.addEventListener("click", function (e) {
-      var t = e.target;
-      if (t === modal) { closeModal(); return; } /* backdrop click */
-      var btn = t && t.closest ? t.closest("[data-jc-r]") : null;
+      var tgt = e.target;
+      if (tgt === modal) { closeModal(); return; } /* backdrop click */
+      var btn = tgt && tgt.closest ? tgt.closest("[data-jc-r]") : null;
       if (!btn) return;
       var act = btn.getAttribute("data-jc-r");
       if (act === "print") doPrint(lastOrder, lastSettings);
@@ -379,6 +419,8 @@
         if (e.key === "Escape") closeModal();
       };
       root.document.addEventListener("keydown", escKeyHandler);
+    } else {
+      retextModal(modal);
     }
 
     var body = modal.querySelector('[data-jc-r="body"]');
@@ -386,6 +428,19 @@
 
     if (s.autoPrint) doPrint(o, s);
   }
+
+  /* Language switch while the receipt modal is open: re-label + re-render. */
+  try {
+    if (i18n() && typeof i18n().onChange === "function") {
+      i18n().onChange(function () {
+        var modal = root.document && root.document.getElementById("receiptModal");
+        if (!modal) return;
+        retextModal(modal);
+        var body = modal.querySelector('[data-jc-r="body"]');
+        if (body && lastOrder) body.innerHTML = buildHTML(lastOrder, lastSettings);
+      });
+    }
+  } catch (e) { /* no i18n — stay Arabic */ }
 
   /* ------------------------------------------------------------------ *
    * Public: kickDrawer — intentional no-op

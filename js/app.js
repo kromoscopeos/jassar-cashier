@@ -1,16 +1,20 @@
 /* js/app.js — main UI wiring: menu browsing, persistent cart, VAT footer,
-   checkout → payment → receipt flow, rail navigation, live clock/order number. */
+   checkout → payment → receipt flow, rail navigation, live clock/order number.
+   Bilingual: all user-facing strings via JC.i18n.t(); item/variant names via
+   JC.i18n.itemName()/vLabel(). Re-renders on language change. */
 (function (root) {
   "use strict";
   root.JC = root.JC || {};
 
-  var need = ["DATA", "vat", "store", "receipt", "payment", "report"];
+  var need = ["DATA", "i18n", "vat", "store", "receipt", "payment", "report"];
   for (var ni = 0; ni < need.length; ni++) {
     if (!root.JC[need[ni]]) { console.error("[jc] missing module: js/" + need[ni].toLowerCase() + ".js"); return; }
   }
 
   var D = root.JC.DATA;
   var CATEGORIES = D.CATEGORIES, ITEMS = D.ITEMS, QUICK_IDS = D.QUICK_IDS, IMG = D.IMG;
+  var I = root.JC.i18n;
+  var t = function (k, v) { return I.t(k, v); };
 
   var byId = function (id) { return ITEMS.find(function (i) { return i.id === id; }); };
   var minPrice = function (it) { return it.variants ? Math.min.apply(null, it.variants.map(function (v) { return v.price; })) : it.price; };
@@ -25,12 +29,12 @@
   /* ---------- toast ---------- */
   var toastTimer = null;
   function toast(msg) {
-    var t = document.getElementById("toast");
-    if (!t) return;
-    t.textContent = msg;
-    t.classList.add("show");
+    var el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1600);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 1600);
   }
   root.JC.app = { toast: toast, ready: false };
 
@@ -40,11 +44,12 @@
     if (!el) return;
     var now = new Date();
     try {
-      var df = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-      var tf = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { hour: "numeric", minute: "2-digit" });
+      var loc = I.intlLocale();
+      var df = new Intl.DateTimeFormat(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      var tf = new Intl.DateTimeFormat(loc, { hour: "numeric", minute: "2-digit" });
       el.textContent = df.format(now) + " · " + tf.format(now);
     } catch (e) {
-      el.textContent = now.toLocaleDateString("ar") + " · " + now.toLocaleTimeString("ar");
+      el.textContent = now.toLocaleDateString() + " · " + now.toLocaleTimeString();
     }
   }
   function updateOrderNo() {
@@ -60,15 +65,15 @@
     row.innerHTML = QUICK_IDS.map(function (id) {
       var it = byId(id);
       var imgs = it.imgs ? it.imgs.slice(0, 2).map(function (s) { return '<img src="' + IMG + s + '" alt="" loading="eager">'; }).join("") : "";
-      var price = it.free ? '<span class="qc-price muted">إضافة</span>'
-        : it.variants ? '<span class="qc-price">من ' + riy(minPrice(it)) + '</span>'
+      var price = it.free ? '<span class="qc-price muted">' + t("addonWord") + "</span>"
+        : it.variants ? '<span class="qc-price">' + t("from") + " " + riy(minPrice(it)) + "</span>"
         : '<span class="qc-price">' + riy(it.price) + "</span>";
-      return '<button class="quick-card" data-item="' + it.id + '" aria-label="' + it.name + '">'
+      return '<button class="quick-card" data-item="' + it.id + '" aria-label="' + I.itemName(it) + '">'
         + '<span class="qc-img">' + imgs + "</span>"
-        + '<span class="qc-name">' + it.name + "</span>"
+        + '<span class="qc-name">' + I.itemName(it) + "</span>"
         + price + "</button>";
     }).join("");
-    document.getElementById("quickCount").textContent = QUICK_IDS.length + " عنصرًا";
+    document.getElementById("quickCount").textContent = t("quickItems", { n: QUICK_IDS.length });
   }
 
   /* ---------- render: grid (categories / items / search) ---------- */
@@ -78,8 +83,8 @@
       ? '<span class="cat-img"><img src="' + IMG + c.img + '" alt="" loading="eager"></span>'
       : '<span class="cat-img text-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8c2 0 3 1 3 3s-1 3-3 3M19 8c2 0 3 1 3 3s-1 3-3 3"/></svg></span>';
     return '<button class="cat-card" data-cat="' + c.id + '">' + media
-      + '<span class="cat-body"><span class="cat-name">' + c.name + "</span>"
-      + '<span class="cat-count num">' + n + " عناصر</span></span></button>";
+      + '<span class="cat-body"><span class="cat-name">' + I.catName(c) + "</span>"
+      + '<span class="cat-count num">' + t("catItems", { n: n }) + "</span></span></button>";
   }
 
   function itemCard(it) {
@@ -89,12 +94,12 @@
       media = '<span class="item-img' + single + '">' + it.imgs.map(function (s) { return '<img src="' + IMG + s + '" alt="" loading="eager">'; }).join("") + "</span>";
     }
     var price = "";
-    if (it.free) { price = '<span class="item-price muted">مجانًا</span>'; }
-    else if (it.variants) { price = '<span class="item-price"><span class="from">من</span> ' + riy(minPrice(it)) + "</span>"; }
+    if (it.free) { price = '<span class="item-price muted">' + t("freeWord") + "</span>"; }
+    else if (it.variants) { price = '<span class="item-price"><span class="from">' + t("from") + "</span> " + riy(minPrice(it)) + "</span>"; }
     else { price = '<span class="item-price">' + riy(it.price) + "</span>"; }
-    var sub = it.sub ? '<span class="item-sub">' + it.sub + "</span>" : "";
-    return '<button class="item-card add-badge" data-item="' + it.id + '" aria-label="' + it.name + '">'
-      + media + '<span class="item-name">' + it.name + sub + "</span>" + price + "</button>";
+    var sub = I.itemSub(it) ? '<span class="item-sub">' + I.itemSub(it) + "</span>" : "";
+    return '<button class="item-card add-badge" data-item="' + it.id + '" aria-label="' + I.itemName(it) + '">'
+      + media + '<span class="item-name">' + I.itemName(it) + sub + "</span>" + price + "</button>";
   }
 
   function renderGrid() {
@@ -103,30 +108,33 @@
     var back = document.getElementById("backBtn");
 
     if (searchQ) {
-      var q = searchQ.trim();
-      var res = ITEMS.filter(function (i) { return i.name.includes(q) || (i.sub && i.sub.includes(q)); });
-      title.textContent = "نتائج البحث";
+      var q = searchQ.trim().toLowerCase();
+      var res = ITEMS.filter(function (i) {
+        var hay = [i.name, i.nameEn, i.sub, i.subEn].filter(Boolean).join(" ").toLowerCase();
+        return hay.indexOf(q) >= 0;
+      });
+      title.textContent = t("searchResults");
       back.classList.remove("show");
       grid.className = "grid";
       grid.innerHTML = res.length ? res.map(itemCard).join("")
-        : '<p class="grid-empty">لا توجد نتائج مطابقة</p>';
+        : '<p class="grid-empty">' + t("noResults") + "</p>";
       return;
     }
     if (activeCat) {
       var c = CATEGORIES.find(function (x) { return x.id === activeCat; });
-      title.textContent = c.name;
+      title.textContent = I.catName(c);
       back.classList.add("show");
       var items = ITEMS.filter(function (i) { return i.cat === activeCat; });
       if (activeCat === "addons") {
         grid.className = "addon-grid";
-        grid.innerHTML = items.map(function (it) { return '<button class="addon-chip" data-item="' + it.id + '"><span class="plus">+</span>' + it.name + "</button>"; }).join("");
+        grid.innerHTML = items.map(function (it) { return '<button class="addon-chip" data-item="' + it.id + '"><span class="plus">+</span>' + I.itemName(it) + "</button>"; }).join("");
       } else {
         grid.className = "grid";
         grid.innerHTML = items.map(itemCard).join("");
       }
       return;
     }
-    title.textContent = "القائمة";
+    title.textContent = t("menu");
     back.classList.remove("show");
     grid.className = "grid cats";
     grid.innerHTML = CATEGORIES.map(catCard).join("");
@@ -140,7 +148,7 @@
     if (ex) ex.qty++; else cart.push({ id: id, vidx: vidx, qty: 1 });
     renderCart();
     var it = byId(id);
-    toast("أُضيف إلى الطلب: " + it.name);
+    toast(t("addedToOrder", { name: I.itemName(it) }));
   }
   function changeQty(key, delta) {
     var l = cart.find(function (x) { return lineKey(x) === key; });
@@ -171,54 +179,57 @@
 
     root.JC.store.saveCart(cart); // offline-first persistence
 
+    /* VAT label tracks language + rate even while the cart is empty (the row
+       is hidden but stays in the DOM — keep it translated for the next add). */
+    var s = root.JC.store.getSettings();
+    var pct = Math.round((s.vatRate || 0) * 100);
+    document.getElementById("vatLabel").textContent = t("vatLabel", { pct: pct });
+
     if (cart.length === 0) {
       foot.hidden = true;
       box.innerHTML = '<div class="cart-empty">'
         + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2l2.5 12.5a1.5 1.5 0 0 0 1.5 1.2h7.7a1.5 1.5 0 0 0 1.5-1.2L20 8H6"/></svg>'
-        + '<span class="t1">السلة فارغة</span>'
-        + '<span class="t2">أضف عناصر من القائمة للبدء</span></div>';
+        + '<span class="t1">' + t("cartEmpty") + "</span>"
+        + '<span class="t2">' + t("cartEmptyHint") + "</span></div>";
       return;
     }
     foot.hidden = false;
 
-    var s = root.JC.store.getSettings();
     var calc = cart.map(lineCalc);
-    var t = root.JC.vat.totals(calc.map(function (x) { return { gross: x.gross }; }), s);
+    var totals = root.JC.vat.totals(calc.map(function (x) { return { gross: x.gross }; }), s);
 
     box.innerHTML = calc.map(function (x, i) {
       var l = cart[i], it = x.it, v = x.v;
-      var variantLabel = v ? v.label : (it.free ? "إضافة" : "");
-      var priceTxt = it.free ? '<span class="cl-price muted">مجانًا</span>' : riy(x.unit);
+      var variantLabel = v ? I.vLabel(v) : (it.free ? t("addonWord") : "");
+      var priceTxt = it.free ? '<span class="cl-price muted">' + t("freeWord") + "</span>" : riy(x.unit);
       return '<div class="cart-line" data-key="' + lineKey(l) + '">'
-        + "<div><span class=\"cl-name\">" + it.name + "</span>"
+        + "<div><span class=\"cl-name\">" + I.itemName(it) + "</span>"
         + (variantLabel ? '<span class="cl-variant">' + variantLabel + "</span>" : "") + "</div>"
         + '<div class="cl-right">'
         + '<div class="cl-controls">'
-        + '<button class="qty-btn" data-act="dec" data-key="' + lineKey(l) + '" aria-label="إنقاص">−</button>'
+        + '<button class="qty-btn" data-act="dec" data-key="' + lineKey(l) + '" aria-label="' + t("decrease") + '">−</button>'
         + '<span class="cl-qty num">' + l.qty + "</span>"
-        + '<button class="qty-btn" data-act="inc" data-key="' + lineKey(l) + '" aria-label="زيادة">+</button>'
-        + '<button class="cl-remove" data-act="rm" data-key="' + lineKey(l) + '" aria-label="حذف">✕</button>'
+        + '<button class="qty-btn" data-act="inc" data-key="' + lineKey(l) + '" aria-label="' + t("increase") + '">+</button>'
+        + '<button class="cl-remove" data-act="rm" data-key="' + lineKey(l) + '" aria-label="' + t("removeWord") + '">✕</button>'
         + "</div>"
         + '<span class="cl-price num">' + riy(x.unit * l.qty) + "</span>"
         + "</div></div>";
     }).join("");
 
-    var pct = Math.round((s.vatRate || 0) * 100);
-    document.getElementById("productsAmt").innerHTML = root.JC.vat.money(t.net);
-    document.getElementById("vatLabel").textContent = "ضريبة القيمة المضافة " + pct + "%";
-    document.getElementById("vatAmt").innerHTML = root.JC.vat.money(t.vat);
-    document.getElementById("total").innerHTML = root.JC.vat.money(t.gross);
+    document.getElementById("productsAmt").innerHTML = root.JC.vat.money(totals.net);
+    document.getElementById("vatAmt").innerHTML = root.JC.vat.money(totals.vat);
+    document.getElementById("total").innerHTML = root.JC.vat.money(totals.gross);
   }
 
   /* ---------- checkout → payment → order → receipt ---------- */
   function checkout() {
-    if (!cart.length) { toast("السلة فارغة"); return; }
+    if (!cart.length) { toast(t("cartEmpty")); return; }
     var s = root.JC.store.getSettings();
     var lines = cart.map(function (l) {
       var x = lineCalc(l);
       return {
-        itemId: x.it.id, name: x.it.name,
-        variant: x.v ? x.v.label : "",
+        itemId: x.it.id, name: I.itemName(x.it),
+        variant: x.v ? I.vLabel(x.v) : "",
         qty: l.qty, unit: x.unit, gross: x.gross
       };
     });
@@ -249,7 +260,7 @@
         renderCart();
         updateOrderNo();
         root.JC.receipt.preview(order, root.JC.store.getSettings());
-        toast("تم حفظ الطلب #" + order.noStr);
+        toast(t("orderSaved", { no: order.noStr }));
       }
     });
   }
@@ -259,10 +270,10 @@
     var it = byId(id);
     if (!it || !it.variants) return;
     sheetItem = it;
-    document.getElementById("sheetTitle").textContent = it.name;
+    document.getElementById("sheetTitle").textContent = I.itemName(it);
     document.getElementById("sheetOptions").innerHTML = it.variants.map(function (v, i) {
       return '<button class="sheet-opt" data-vidx="' + i + '">'
-        + '<span class="opt-label">' + v.label + "</span>"
+        + '<span class="opt-label">' + I.vLabel(v) + "</span>"
         + '<span class="opt-price">' + riy(v.price) + "</span></button>";
     }).join("");
     document.getElementById("sheetBackdrop").classList.add("open");
@@ -283,8 +294,50 @@
   /* ---------- order type / table ---------- */
   function updateCartCtx() {
     var takeaway = document.getElementById("orderType").value === "takeaway";
-    document.getElementById("cartCtx").textContent = takeaway ? "سفري" : document.getElementById("tableSel").value;
+    document.getElementById("cartCtx").textContent = takeaway ? t("takeawayWord") : document.getElementById("tableSel").value;
   }
+
+  /* table options carry the localized label as their value (order.table is the
+     display string, as before); selection index is preserved across rebuilds. */
+  function fillTables() {
+    var sel = document.getElementById("tableSel");
+    if (!sel) return;
+    var cur = sel.selectedIndex;
+    if (cur < 0) cur = 2; /* default: table 3 */
+    sel.innerHTML = "";
+    for (var n = 1; n <= 6; n++) {
+      var o = document.createElement("option");
+      o.textContent = t("tableNo", { n: n });
+      sel.appendChild(o);
+    }
+    sel.selectedIndex = Math.min(cur, 5);
+  }
+
+  /* ---------- language toggle ---------- */
+  var langBtn = document.getElementById("langToggle");
+  function syncLangBtn() {
+    if (!langBtn) return;
+    var target = I.isEn() ? "ar" : "en";
+    langBtn.textContent = I.isEn() ? "ع" : "EN";
+    langBtn.setAttribute("aria-label", t("langSwitch"));
+    langBtn.setAttribute("title", t("langSwitch"));
+    langBtn.dataset.target = target;
+  }
+  if (langBtn) {
+    langBtn.addEventListener("click", function () {
+      I.setLang(I.isEn() ? "ar" : "en");
+    });
+  }
+  I.onChange(function () {
+    syncLangBtn();
+    fillTables();
+    if (sheetItem) { var sid = sheetItem.id; openSheet(sid); } /* re-label an open sheet */
+    renderQuick();
+    renderGrid();
+    renderCart();
+    updateCartCtx();
+    updateClock();
+  });
 
   /* ---------- events ---------- */
   document.getElementById("quickRow").addEventListener("click", function (e) {
@@ -337,7 +390,7 @@
   document.getElementById("railSettings").addEventListener("click", function () { root.JC.report.openSettings(); });
   ["railAccount", "railLogout"].forEach(function (id) {
     var b = document.getElementById(id);
-    if (b) b.addEventListener("click", function () { toast("غير متاح في هذا الإصدار"); });
+    if (b) b.addEventListener("click", function () { toast(t("notAvailable")); });
   });
 
   /* ---------- boot ---------- */
@@ -360,6 +413,8 @@
       if (cp && CATEGORIES.some(function (c) { return c.id === cp; })) activeCat = cp;
     } catch (e) { /* ignore */ }
 
+    syncLangBtn();
+    fillTables();
     renderQuick();
     renderGrid();
     renderCart();

@@ -2,7 +2,7 @@
 # Serves preview/ over http (like GitHub Pages), drives the full flow with
 # Playwright/Chromium, asserts VAT math, persistence, checkout, reports.
 # Run:  python tests/itest2.py   (needs playwright + chromium)
-import functools, http.server, re, sys, threading
+import functools, http.server, os, re, sys, threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parent.parent  # preview/
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}/index.html"
 SHOTS = ROOT.parent  # scratch root, outside the repo
+# Browser executable: JC_BROWSER_EXE override (e.g. the Helium resolver on
+# Adel's machines), falling back to the repo's default Chrome path.
+BROWSER_EXE = os.environ.get("JC_BROWSER_EXE") or "C:/Program Files/Google/Chrome/Application/chrome.exe"
 
 fails = []
 def check(name, cond, detail=""):
@@ -59,7 +62,7 @@ def main():
     httpd = start_server()
     errs = []
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="C:/Program Files/Google/Chrome/Application/chrome.exe", headless=True)
+        b = p.chromium.launch(executable_path=BROWSER_EXE, headless=True)
         pg = b.new_page(viewport={"width": 1280, "height": 800})
         pg.set_default_timeout(6000)
         pg.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
@@ -185,7 +188,84 @@ def main():
         pg.wait_for_timeout(200)
         check("railHome resets to categories", pg.eval_on_selector_all("#grid .cat-card", "e=>e.length") == 5)
 
-        # --- 9. console cleanliness ---
+        # --- 9. English mode ---
+        pg.click("#langToggle")
+        pg.wait_for_timeout(300)
+        check("html dir=ltr in EN", pg.get_attribute("html", "dir") == "ltr")
+        check("jc_lang persisted", pg.evaluate("localStorage.getItem('jc_lang')") == "en")
+        check("toggle shows ع", pg.inner_text("#langToggle") == "ع")
+        check("search placeholder EN", "Search" in (pg.get_attribute("#searchInput", "placeholder") or ""))
+        check("order label EN", "Order No." in pg.inner_text(".ordernum"))
+        check("quick count EN", "items" in pg.inner_text("#quickCount"))
+        pg.reload()
+        pg.wait_for_function("window.JC && JC.app && JC.app.ready === true")
+        pg.wait_for_timeout(300)
+        check("EN survives reload", pg.get_attribute("html", "dir") == "ltr")
+        check("cart persisted EN (fab=1)", pg.inner_text("#fabCount") == "1", pg.inner_text("#fabCount"))
+        pg.select_option("#orderType", "dinein")
+        pg.wait_for_timeout(200)
+        check("cart ctx EN = Table 3", pg.inner_text("#cartCtx") == "Table 3", pg.inner_text("#cartCtx"))
+        check("vat label EN", pg.inner_text("#vatLabel") == "VAT 15%", pg.inner_text("#vatLabel"))
+        pg.fill("#searchInput", "karak")
+        pg.wait_for_timeout(250)
+        check("EN search finds karak", pg.eval_on_selector_all("#grid .item-card", "e=>e.length") >= 1)
+        pg.fill("#searchInput", "")
+        pg.wait_for_timeout(200)
+        # checkout the cart (tea-jassar glass-large, 7.00 inclusive) in English
+        pg.click("#checkoutBtn")
+        pg.wait_for_selector("#payTendered", state="visible")
+        check("pay title EN", pg.inner_text("#payModalTitle") == "Payment", pg.inner_text("#payModalTitle"))
+        check("pay methods EN", "Cash" in pg.inner_text(".jc-pay-methods"))
+        pg.fill("#payTendered", "10")
+        pg.wait_for_timeout(250)
+        check("change label EN", pg.inner_text("#payCashLiveLabel") == "Change")
+        live = money(pg.inner_text("#payCashLiveVal"))
+        check("change 3.00 EN", live == 3.00, str(live))
+        pg.click("#payConfirmCash")
+        pg.wait_for_selector("#receiptModal", state="visible")
+        pg.wait_for_timeout(300)
+        rtext = pg.inner_text("#receiptModal")
+        check("receipt modal EN title", "Receipt" in rtext, rtext[:120])
+        check("receipt EN item name", "Shay Jassar Tea" in rtext)
+        check("receipt EN variant", "Glass Large" in rtext)
+        check("receipt EN total", "Total" in rtext)
+        check("receipt EN payment", "Cash" in rtext)
+        check("receipt dir ltr", pg.get_attribute("#receiptModal .jc-receipt", "dir") == "ltr")
+        pg.screenshot(path=str(SHOTS / "shot_receipt_en.png"))
+        close_modal(pg, "receiptModal")
+        # Z-report + history + settings in English
+        pg.click("#railReports")
+        pg.wait_for_selector("#zModal", state="visible")
+        pg.wait_for_timeout(300)
+        ztext = pg.inner_text("#zModal")
+        check("Z EN title", "Shift report" in ztext, ztext[:120])
+        check("Z EN orders label", "Orders" in ztext)
+        check("Z EN best sellers", "Best sellers" in ztext)
+        pg.screenshot(path=str(SHOTS / "shot_zreport_en.png"))
+        close_modal(pg, "zModal")
+        pg.click("#railOrders")
+        pg.wait_for_selector("#histModal", state="visible")
+        pg.wait_for_timeout(250)
+        htext = pg.inner_text("#histModal")
+        check("history EN title", "History" in htext)
+        check("history EN method", "Cash" in htext)
+        check("history EN dine-in label", "Dine-in" in htext, htext[:160])
+        close_modal(pg, "histModal")
+        pg.click("#railSettings")
+        pg.wait_for_selector("#setModal", state="visible")
+        check("settings EN title", "Settings" in pg.inner_text("#setModalTitle"))
+        check("footerEn field exists", pg.locator("#setReceiptFooterEn").count() == 1)
+        pg.click(".jc-set-cancel")
+        pg.wait_for_timeout(200)
+        # back to Arabic
+        pg.click("#langToggle")
+        pg.wait_for_timeout(300)
+        check("back to AR dir", pg.get_attribute("html", "dir") == "rtl")
+        check("AR restored cart ctx", pg.inner_text("#cartCtx") == "طاولة 3", pg.inner_text("#cartCtx"))
+        check("AR restored menu title", pg.inner_text("#viewTitle") == "القائمة")
+        check("AR restored vat label", pg.inner_text("#vatLabel") == "ضريبة القيمة المضافة 15%")
+
+        # --- 10. console cleanliness ---
         check("zero console/page errors", len(errs) == 0, "; ".join(errs[:5]))
         b.close()
     httpd.shutdown()

@@ -15,7 +15,6 @@
 
 .jc-modal-card{
   background:var(--paper);
-  direction:rtl;
   width:min(430px,92vw);
   max-height:min(86vh,720px);
   border-radius:18px;

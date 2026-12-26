@@ -1,7 +1,15 @@
-/* js/payment.js — payment modal: cash / card / split (Agent C) */
+/* js/payment.js — payment modal: cash / card / split (Agent C).
+   Bilingual: labels via JC.i18n.t(); the cached modal DOM is torn down on a
+   language switch so the next open() rebuilds it in the new language. */
 (function (root) {
   "use strict";
   root.JC = root.JC || {};
+
+  function i18n() { return root.JC && root.JC.i18n; }
+  function t(key, vars) {
+    var m = i18n();
+    return (m && typeof m.t === "function") ? m.t(key, vars) : key;
+  }
 
   /* ---------- defensive helpers (prefer JC.vat when present) ---------- */
   function toNum(n) { n = Number(n); return isFinite(n) ? n : 0; }
@@ -68,46 +76,46 @@
     modal.innerHTML =
       '<div class="jc-modal-card" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">' +
         '<div class="jc-modal-head">' +
-          '<h3 class="jc-modal-title" id="payModalTitle">الدفع</h3>' +
-          '<button type="button" class="jc-modal-x" aria-label="إغلاق">✕</button>' +
-        '</div>' +
+          '<h3 class="jc-modal-title" id="payModalTitle">' + t("paymentK") + "</h3>" +
+          '<button type="button" class="jc-modal-x" aria-label="' + t("closeWord") + '">✕</button>' +
+        "</div>" +
         '<div class="jc-modal-body">' +
           '<div class="jc-pay-total"><span class="num" id="payTotal"></span></div>' +
           '<div class="jc-pay-note" id="payNote"></div>' +
-          '<div class="jc-pay-methods" role="group" aria-label="طريقة الدفع">' +
-            '<button type="button" class="jc-chip jc-pay-method" data-m="cash" aria-pressed="true">نقدًا</button>' +
-            '<button type="button" class="jc-chip jc-pay-method" data-m="card" aria-pressed="false">شبكة</button>' +
-            '<button type="button" class="jc-chip jc-pay-method" data-m="split" aria-pressed="false">تقسيم</button>' +
-          '</div>' +
+          '<div class="jc-pay-methods" role="group" aria-label="' + t("methodAria") + '">' +
+            '<button type="button" class="jc-chip jc-pay-method" data-m="cash" aria-pressed="true">' + t("cashWord") + "</button>" +
+            '<button type="button" class="jc-chip jc-pay-method" data-m="card" aria-pressed="false">' + t("cardWord") + "</button>" +
+            '<button type="button" class="jc-chip jc-pay-method" data-m="split" aria-pressed="false">' + t("splitWord") + "</button>" +
+          "</div>" +
           '<div class="jc-pay-panel" id="payPanelCash">' +
             '<div class="jc-pay-chips" id="payChips"></div>' +
             '<div class="jc-field">' +
-              '<label for="payTendered">المدفوع</label>' +
+              '<label for="payTendered">' + t("tenderedK") + "</label>" +
               '<input class="jc-input num" id="payTendered" type="text" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="0">' +
-            '</div>' +
+            "</div>" +
             '<div class="jc-kv jc-pay-live" id="payCashLive">' +
-              '<span id="payCashLiveLabel">الباقي</span>' +
+              '<span id="payCashLiveLabel">' + t("changeK") + "</span>" +
               '<span class="num" id="payCashLiveVal">—</span>' +
-            '</div>' +
-            '<button type="button" class="jc-btn-primary jc-pay-confirm" id="payConfirmCash" disabled>تأكيد استلام النقدًا</button>' +
-          '</div>' +
+            "</div>" +
+            '<button type="button" class="jc-btn-primary jc-pay-confirm" id="payConfirmCash" disabled>' + t("confirmCash") + "</button>" +
+          "</div>" +
           '<div class="jc-pay-panel" id="payPanelCard" hidden>' +
-            '<div class="jc-pay-cardnote">وجّه العميل إلى جهاز نقطة البيع (مدى)</div>' +
-            '<button type="button" class="jc-btn-primary jc-pay-confirm" id="payConfirmCard">تأكيد الدفع الشبكة</button>' +
-          '</div>' +
+            '<div class="jc-pay-cardnote">' + t("cardNote") + "</div>" +
+            '<button type="button" class="jc-btn-primary jc-pay-confirm" id="payConfirmCard">' + t("confirmCard") + "</button>" +
+          "</div>" +
           '<div class="jc-pay-panel" id="payPanelSplit" hidden>' +
             '<div class="jc-pay-split-input">' +
-              '<input class="jc-input num" id="paySplitCash" type="text" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="0" aria-label="المدفوع نقدًا">' +
-            '</div>' +
-            '<div class="jc-kv"><span>المدفوع نقدًا</span><span class="num" id="paySplitCashAmt">—</span></div>' +
-            '<div class="jc-kv"><span>الباقي شبكة</span><span class="num" id="paySplitCardAmt">—</span></div>' +
-            '<button type="button" class="jc-btn-primary jc-pay-confirm" id="payConfirmSplit" disabled>تأكيد الدفع</button>' +
-          '</div>' +
-        '</div>' +
+              '<input class="jc-input num" id="paySplitCash" type="text" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="0" aria-label="' + t("cashPaidK2") + '">' +
+            "</div>" +
+            '<div class="jc-kv"><span>' + t("cashPaidK2") + '</span><span class="num" id="paySplitCashAmt">—</span></div>' +
+            '<div class="jc-kv"><span>' + t("cardRestK") + '</span><span class="num" id="paySplitCardAmt">—</span></div>' +
+            '<button type="button" class="jc-btn-primary jc-pay-confirm" id="payConfirmSplit" disabled>' + t("confirmPay") + "</button>" +
+          "</div>" +
+        "</div>" +
         '<div class="jc-modal-foot">' +
-          '<button type="button" class="jc-btn-ghost" id="payCancel">إلغاء</button>' +
-        '</div>' +
-      '</div>';
+          '<button type="button" class="jc-btn-ghost" id="payCancel">' + t("cancel") + "</button>" +
+        "</div>" +
+      "</div>";
     host.appendChild(modal);
 
     ui = {
@@ -163,11 +171,11 @@
     ui.confirmCash.addEventListener("click", function () {
       if (!state.open || state.busy) return;
       var raw = String(ui.tendered.value || "").trim();
-      var t = parseFloat(raw);
-      if (raw === "" || !isFinite(t)) return;
-      t = round2(t);
-      if (t < state.gross) return;
-      finish({ method: "cash", tendered: t, change: round2(t - state.gross), cashAmount: null, cardAmount: null });
+      var tt = parseFloat(raw);
+      if (raw === "" || !isFinite(tt)) return;
+      tt = round2(tt);
+      if (tt < state.gross) return;
+      finish({ method: "cash", tendered: tt, change: round2(tt - state.gross), cashAmount: null, cardAmount: null });
     });
     ui.confirmCard.addEventListener("click", function () {
       if (!state.open || state.busy) return;
@@ -201,10 +209,10 @@
 
   function buildChips() {
     var extra = [25, 50, 100, 200];
-    var html = '<button type="button" class="jc-chip" data-chip="exact">المبلغ بالضبط</button>';
+    var html = '<button type="button" class="jc-chip" data-chip="exact">' + t("exactChip") + "</button>";
     for (var i = 0; i < extra.length; i++) {
       if (extra[i] >= state.gross) {
-        html += '<button type="button" class="jc-chip" data-chip="' + extra[i] + '">' + extra[i] + '</button>';
+        html += '<button type="button" class="jc-chip" data-chip="' + extra[i] + '">' + extra[i] + "</button>";
       }
     }
     ui.chips.innerHTML = html;
@@ -212,23 +220,23 @@
 
   function updateCash() {
     var raw = String(ui.tendered.value || "").trim();
-    var t = parseFloat(raw);
-    if (raw === "" || !isFinite(t)) {
-      ui.liveLabel.textContent = "الباقي";
+    var tt = parseFloat(raw);
+    if (raw === "" || !isFinite(tt)) {
+      ui.liveLabel.textContent = t("changeK");
       ui.liveVal.textContent = "—";
       ui.live.classList.remove("short");
       ui.confirmCash.disabled = true;
       return;
     }
-    t = round2(t);
-    if (t >= state.gross) {
-      ui.liveLabel.textContent = "الباقي";
-      ui.liveVal.textContent = money(t - state.gross);
+    tt = round2(tt);
+    if (tt >= state.gross) {
+      ui.liveLabel.textContent = t("changeK");
+      ui.liveVal.textContent = money(tt - state.gross);
       ui.live.classList.remove("short");
       ui.confirmCash.disabled = false;
     } else {
-      ui.liveLabel.textContent = "نقص";
-      ui.liveVal.textContent = money(state.gross - t);
+      ui.liveLabel.textContent = t("shortWord");
+      ui.liveVal.textContent = money(state.gross - tt);
       ui.live.classList.add("short");
       ui.confirmCash.disabled = true;
     }
@@ -270,9 +278,9 @@
   function open(opts) {
     opts = opts || {};
     if (!build()) return;
-    var t = (opts && opts.totals) || {};
+    var tt = (opts && opts.totals) || {};
     state.opts = opts;
-    state.gross = round2(t.gross);
+    state.gross = round2(tt.gross);
     state.busy = false;
     state.open = true;
 
@@ -283,9 +291,9 @@
     if (!isFinite(rate) || rate < 0) rate = 0.15;
     var pct = fmt(rate * 100);
     var inclusive = s.vatInclusive !== false;
-    ui.note.textContent =
-      (inclusive ? "شامل ضريبة القيمة المضافة " : "تتضمن ضريبة ") +
-      pct + "% (" + money(round2(t.vat)) + ")";
+    ui.note.textContent = inclusive
+      ? t("vatNoteIncl", { pct: pct, amt: money(round2(tt.vat)) })
+      : t("vatNoteExcl", { pct: pct, amt: money(round2(tt.vat)) });
 
     /* reset per-order state */
     ui.tendered.value = "";
@@ -306,6 +314,18 @@
     state.open = false;
     hide();
   }
+
+  /* Language switch: drop the cached modal (and cancel an open one) so the
+     next open() rebuilds every label in the new language. */
+  try {
+    if (i18n() && typeof i18n().onChange === "function") {
+      i18n().onChange(function () {
+        if (state.open) cancel();
+        if (ui && ui.modal && ui.modal.parentNode) ui.modal.parentNode.removeChild(ui.modal);
+        ui = null;
+      });
+    }
+  } catch (e) { /* no i18n — stay Arabic */ }
 
   root.JC.payment = { open: open, close: close };
 })(typeof window !== "undefined" ? window : globalThis);

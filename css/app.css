@@ -109,6 +109,13 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   background:var(--cream);border:1px solid var(--line);
   padding:6px 12px;border-radius:999px;white-space:nowrap;
 }
+.lang-toggle{
+  font-size:.8rem;font-weight:800;color:var(--plum);
+  background:var(--cream);border:1px solid var(--line);
+  padding:6px 12px;border-radius:999px;white-space:nowrap;
+  transition:background .15s,border-color .15s;
+}
+.lang-toggle:hover{background:var(--cream-2);border-color:var(--tan)}
 
 /* ============ main ============ */
 .main{
@@ -128,6 +135,8 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 }
 .back-btn svg{width:15px;height:15px}
 .back-btn.show{display:inline-flex}
+/* RTL back-arrow points right; mirror it when the UI is LTR (English) */
+html[dir="ltr"] .back-btn svg{transform:scaleX(-1)}
 
 /* order controls */
 .order-controls{display:flex;align-items:center;gap:8px;margin-inline-start:auto}

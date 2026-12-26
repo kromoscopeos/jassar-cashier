@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>شاي جسار — نظام الكاشير</title>
+<title data-i18n="appTitle">شاي جسار — نظام الكاشير</title>
 <meta name="theme-color" content="#f3ede1">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="css/app.css">
@@ -14,24 +14,24 @@
 <div class="app">
 
   <!-- ===== nav rail ===== -->
-  <nav class="rail" aria-label="التنقل الرئيسي">
-    <button class="rail-btn active" id="railHome" title="الرئيسية" aria-label="الرئيسية">
+  <nav class="rail" aria-label="التنقل الرئيسي" data-i18n-aria="navMain">
+    <button class="rail-btn active" id="railHome" title="الرئيسية" aria-label="الرئيسية" data-i18n-title="home" data-i18n-aria="home">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
     </button>
-    <button class="rail-btn" id="railOrders" title="الطلبات" aria-label="الطلبات">
+    <button class="rail-btn" id="railOrders" title="الطلبات" aria-label="الطلبات" data-i18n-title="orders" data-i18n-aria="orders">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
     </button>
-    <button class="rail-btn" id="railReports" title="التقارير" aria-label="التقارير">
+    <button class="rail-btn" id="railReports" title="التقارير" aria-label="التقارير" data-i18n-title="reports" data-i18n-aria="reports">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
     </button>
-    <button class="rail-btn" id="railSettings" title="الإعدادات" aria-label="الإعدادات">
+    <button class="rail-btn" id="railSettings" title="الإعدادات" aria-label="الإعدادات" data-i18n-title="settings" data-i18n-aria="settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
     </button>
-    <button class="rail-btn" id="railAccount" title="الحساب" aria-label="الحساب">
+    <button class="rail-btn" id="railAccount" title="الحساب" aria-label="الحساب" data-i18n-title="account" data-i18n-aria="account">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
     </button>
     <div class="rail-spacer"></div>
-    <button class="rail-btn" id="railLogout" title="تسجيل الخروج" aria-label="تسجيل الخروج">
+    <button class="rail-btn" id="railLogout" title="تسجيل الخروج" aria-label="تسجيل الخروج" data-i18n-title="logout" data-i18n-aria="logout">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
     </button>
   </nav>
@@ -47,39 +47,40 @@
     </div>
     <label class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="searchInput" type="search" placeholder="ابحث باسم المنتج…" autocomplete="off">
+      <input id="searchInput" type="search" placeholder="ابحث باسم المنتج…" autocomplete="off" data-i18n-ph="searchPh">
     </label>
     <div class="topbar-end">
+      <button class="lang-toggle" id="langToggle" aria-label="English" title="English">EN</button>
       <span class="datetime" id="clock"></span>
-      <span class="ordernum">طلب رقم <span class="num" id="ordernumNo">#0001</span></span>
+      <span class="ordernum"><span data-i18n="orderNoLabel">طلب رقم</span> <span class="num" id="ordernumNo">#0001</span></span>
     </div>
   </header>
 
   <!-- ===== main ===== -->
   <main class="main">
-    <section aria-label="وصول سريع">
+    <section aria-label="وصول سريع" data-i18n-aria="quickAccess">
       <div class="sec-head">
-        <h2>وصول سريع</h2>
+        <h2 data-i18n="quickAccess">وصول سريع</h2>
         <span class="count" id="quickCount"></span>
       </div>
       <div class="quick-row" id="quickRow"></div>
     </section>
 
-    <section aria-label="القائمة">
+    <section aria-label="القائمة" data-i18n-aria="menu">
       <div class="sec-head">
         <button class="back-btn" id="backBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-          رجوع
+          <span data-i18n="back">رجوع</span>
         </button>
         <h2 id="viewTitle">القائمة</h2>
         <div class="order-controls">
-          <select class="ordertype" id="orderType" aria-label="نوع الطلب">
-            <option value="dinein">جلسة في المحل</option>
-            <option value="takeaway">سفري</option>
+          <select class="ordertype" id="orderType" aria-label="نوع الطلب" data-i18n-aria="orderTypeAria">
+            <option value="dinein" data-i18n="typeDinein">جلسة في المحل</option>
+            <option value="takeaway" data-i18n="typeTakeaway">سفري</option>
           </select>
           <span class="tablesel" id="tableWrap">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 3v8M7 11v10M5 3v4a2 2 0 0 0 4 0V3M17 3c-1.5 0-3 1.5-3 4s1.5 4 3 4v10M17 3v10"/></svg>
-            <select id="tableSel" aria-label="اختر الطاولة">
+            <select id="tableSel" aria-label="اختر الطاولة" data-i18n-aria="tableAria">
               <option>طاولة 1</option><option>طاولة 2</option><option selected>طاولة 3</option>
               <option>طاولة 4</option><option>طاولة 5</option><option>طاولة 6</option>
             </select>
@@ -91,29 +92,29 @@
   </main>
 
   <!-- ===== cart ===== -->
-  <aside class="cart" aria-label="سلة الطلب">
+  <aside class="cart" aria-label="سلة الطلب" data-i18n-aria="cartAria">
     <div class="cart-head">
       <h2>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2l2.5 12.5a1.5 1.5 0 0 0 1.5 1.2h7.7a1.5 1.5 0 0 0 1.5-1.2L20 8H6"/></svg>
-        الطلب
+        <span data-i18n="orderWord">الطلب</span>
       </h2>
       <span class="cart-ctx" id="cartCtx">طاولة 3</span>
     </div>
     <div class="cart-items" id="cartItems"></div>
     <div class="cart-foot" id="cartFoot" hidden>
-      <div class="foot-row" id="rowProducts"><span id="productsLabel">الإجمالي قبل الضريبة</span><span class="num" id="productsAmt"></span></div>
+      <div class="foot-row" id="rowProducts"><span id="productsLabel" data-i18n="subtotal">الإجمالي قبل الضريبة</span><span class="num" id="productsAmt"></span></div>
       <div class="foot-row vat-row" id="rowVat"><span id="vatLabel">ضريبة القيمة المضافة 15%</span><span class="num" id="vatAmt"></span></div>
-      <div class="foot-row total"><span>الإجمالي شامل الضريبة</span><span class="amount num" id="total"></span></div>
+      <div class="foot-row total"><span data-i18n="totalIncl">الإجمالي شامل الضريبة</span><span class="amount num" id="total"></span></div>
       <button class="checkout" id="checkoutBtn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-        إتمام الطلب · الدفع
+        <span data-i18n="checkout">إتمام الطلب · الدفع</span>
       </button>
     </div>
   </aside>
 </div>
 
 <!-- mobile cart fab -->
-<button class="cart-fab" id="cartFab" aria-label="عرض السلة">
+<button class="cart-fab" id="cartFab" aria-label="عرض السلة" data-i18n-aria="viewCart">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2l2.5 12.5a1.5 1.5 0 0 0 1.5 1.2h7.7a1.5 1.5 0 0 0 1.5-1.2L20 8H6"/></svg>
   <span class="fab-count num" id="fabCount">0</span>
 </button>
@@ -123,9 +124,9 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-grip"></div>
     <h3 class="sheet-title" id="sheetTitle"></h3>
-    <p class="sheet-sub" id="sheetSub">اختر الخيار ثم أضف إلى الطلب</p>
+    <p class="sheet-sub" id="sheetSub" data-i18n="sheetSub">اختر الخيار ثم أضف إلى الطلب</p>
     <div class="sheet-options" id="sheetOptions"></div>
-    <button class="sheet-close" id="sheetClose">إلغاء</button>
+    <button class="sheet-close" id="sheetClose" data-i18n="cancel">إلغاء</button>
   </div>
 </div>
 
@@ -136,6 +137,7 @@
 <div id="printRoot" aria-hidden="true"></div>
 
 <script src="js/data.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/vat.js"></script>
 <script src="js/store.js"></script>
 <script src="js/receipt.js"></script>
