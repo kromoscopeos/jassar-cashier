@@ -241,6 +241,7 @@
   function mnErrText(field) {
     var map = {
       name: "اسم العنصر مطلوب (حتى 60 خانة، بدون رموز)",
+      nameEn: "الاسم بالإنجليزية مطلوب (حتى 60 خانة، بدون رموز)",
       sub: "الوصف غير صالح (حتى 60 خانة)",
       cat: "الفئة غير صالحة",
       newCat: "اسم الفئة الجديدة غير صالح (حتى 40 خانة)",
@@ -342,6 +343,7 @@
   function mnResetForm() {
     mnEditId = null;
     $("mn-name").value = "";
+    $("mn-name-en").value = "";
     $("mn-sub").value = "";
     $("mn-free").checked = false;
     $("mn-cat").selectedIndex = 0;
@@ -358,6 +360,7 @@
   function mnEdit(it) {
     mnEditId = it.id;
     $("mn-name").value = it.name;
+    $("mn-name-en").value = it.nameEn || "";
     $("mn-sub").value = it.sub || "";
     $("mn-free").checked = !!it.free;
     var sel = $("mn-cat");
@@ -404,6 +407,12 @@
       var tr = tb.insertRow();
       var tdN = tr.insertCell();
       tdN.textContent = it.name;
+      if (it.nameEn) { /* English under the Arabic — muted + LTR like the rest of the cell */
+        var eN = document.createElement("span");
+        eN.className = "mn-sub"; eN.dir = "ltr";
+        eN.textContent = it.nameEn;
+        tdN.appendChild(eN);
+      }
       if (it.sub) {
         var s = document.createElement("span");
         s.className = "mn-sub";
@@ -437,7 +446,7 @@
     ev.preventDefault();
     var errEl = $("mn-err");
     errEl.hidden = true;
-    var body = { name: $("mn-name").value.trim(), sub: $("mn-sub").value.trim(), free: $("mn-free").checked };
+    var body = { name: $("mn-name").value.trim(), nameEn: $("mn-name-en").value.trim(), sub: $("mn-sub").value.trim(), free: $("mn-free").checked };
     var catV = $("mn-cat").value;
     if (catV === "__new") body.newCat = $("mn-newcat").value.trim();
     else body.cat = catV;

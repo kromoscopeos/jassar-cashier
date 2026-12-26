@@ -133,6 +133,22 @@ test("menu units: validateMenuItem normalizes single price, keeps labeled tiers,
   assert.ok(v.ok && v.item.sub === undefined, "absent sub is not stored");
 });
 
+test("menu units: nameEn mandatory at creation, optional at update, apostrophe allowed", () => {
+  const cur = { items: [], cats: [] };
+  let v = MN.validateMenuItem({ name: "شاي", cat: "teas", tiers: [{ price: 1 }] }, cur, { requireEn: true });
+  assert.ok(!v.ok && v.err === "nameEn", "creation without nameEn rejected");
+  v = MN.validateMenuItem({ name: "شاي", nameEn: "   ", cat: "teas", tiers: [{ price: 1 }] }, cur, { requireEn: true });
+  assert.ok(!v.ok && v.err === "nameEn", "whitespace-only nameEn rejected");
+  v = MN.validateMenuItem({ name: "شاي", nameEn: "<b>Za'atar</b>", cat: "teas", tiers: [{ price: 1 }] }, cur, { requireEn: true });
+  assert.ok(!v.ok && v.err === "nameEn", "nameEn rejects HTML-ish");
+  v = MN.validateMenuItem({ name: "شاي", nameEn: "E".repeat(61), cat: "teas", tiers: [{ price: 1 }] }, cur, { requireEn: true });
+  assert.ok(!v.ok && v.err === "nameEn", "over-long nameEn rejected");
+  v = MN.validateMenuItem({ name: "بف", nameEn: " Za'atar & White Cheese ", cat: "puff", tiers: [{ price: 3 }] }, cur, { requireEn: true });
+  assert.ok(v.ok && v.item.nameEn === "Za'atar & White Cheese", "apostrophe allowed, trimmed, kept");
+  v = MN.validateMenuItem({ name: "شاي", cat: "teas", tiers: [{ price: 1 }] }, cur); /* update mode */
+  assert.ok(v.ok && v.item.nameEn === undefined, "update mode: nameEn optional");
+});
+
 test("menu units: validateMenuItem rejects bad names, prices, tiers, categories", () => {
   const cur = { items: [], cats: [] };
   const bad = [
@@ -140,6 +156,7 @@ test("menu units: validateMenuItem rejects bad names, prices, tiers, categories"
     [{ name: "ا".repeat(61), cat: "teas", tiers: [{ price: 1 }] }, "name"],
     [{ name: "<img onerror=alert(1)>شاي", cat: "teas", tiers: [{ price: 1 }] }, "name"], /* innerHTML sink guard */
     [{ name: "شاي\u0000", cat: "teas", tiers: [{ price: 1 }] }, "name"], /* control char */
+    [{ name: "زع'تر", cat: "teas", tiers: [{ price: 1 }] }, "name"], /* Arabic name keeps the strict apostrophe ban */
     [{ name: "شاي", cat: "nope", tiers: [{ price: 1 }] }, "cat"],
     [{ name: "شاي", tiers: [{ price: 1 }] }, "cat"],
     [{ name: "شاي", cat: "teas" }, "tiers"],
@@ -187,7 +204,7 @@ test("menu: admin adds multi-tier item; it reaches cashiers via /api/state.menu"
     const adm = await adminLogin(s.base);
     assert.strictEqual(adm.status, 200);
     const r = await addItem(s.base, adm.cookie, {
-      name: "قزاز", sub: "شاي بالنعناع", cat: "teas",
+      name: "قزاز", nameEn: "Glass Tea", sub: "شاي بالنعناع", cat: "teas",
       tiers: [{ label: "كبير", price: 7 }, { label: "صغير", price: 6 }, { label: "ورق كبير", price: 5 }, { label: "ورق صغير", price: 4 }],
     });
     assert.strictEqual(r.status, 200);
@@ -195,7 +212,7 @@ test("menu: admin adds multi-tier item; it reaches cashiers via /api/state.menu"
     const menu = await menuOf(s.base, adm.cookie);
     assert.strictEqual(menu.items.length, 1);
     const it = menu.items[0];
-    assert.ok(it.id === r.json.id && it.name === "قزاز" && it.sub === "شاي بالنعناع" && it.cat === "teas", "item stored as sent");
+    assert.ok(it.id === r.json.id && it.name === "قزاز" && it.nameEn === "Glass Tea" && it.sub === "شاي بالنعناع" && it.cat === "teas", "item stored as sent");
     assert.ok(it.variants && it.variants.length === 4 && it.variants[3].price === 4, "tiers stored as variants");
     /* a cashier session sees the same menu (delivery leg) */
     const cash = await cashierCookie(s);
@@ -208,29 +225,29 @@ test("menu: single-price and free items; new categories (create, reuse, built-in
   const s = await startServer(); t.after(() => rmSafe(s.dir));
   try {
     const adm = await adminLogin(s.base);
-    const r1 = await addItem(s.base, adm.cookie, { name: "شاي كرك", cat: "specialists", tiers: [{ price: 9 }] });
+    const r1 = await addItem(s.base, adm.cookie, { name: "شاي كرك", nameEn: "Karak Tea", cat: "specialists", tiers: [{ price: 9 }] });
     assert.strictEqual(r1.status, 200);
     let menu = await menuOf(s.base, adm.cookie);
     assert.ok(menu.items[0].price === 9 && menu.items[0].variants === undefined, "single unlabeled tier stored as price");
-    const r2 = await addItem(s.base, adm.cookie, { name: "نعناع", cat: "addons", free: true });
+    const r2 = await addItem(s.base, adm.cookie, { name: "نعناع", nameEn: "Mint", cat: "addons", free: true });
     assert.strictEqual(r2.status, 200);
     menu = await menuOf(s.base, adm.cookie);
     assert.ok(menu.items[1].free === true && menu.items[1].price === undefined, "free item stored");
     /* brand-new category */
-    const r3 = await addItem(s.base, adm.cookie, { name: "ليموناضة", newCat: "مشروبات باردة", tiers: [{ label: "كبير", price: 8 }, { label: "صغير", price: 6 }] });
+    const r3 = await addItem(s.base, adm.cookie, { name: "ليموناضة", nameEn: "Lemonade", newCat: "مشروبات باردة", tiers: [{ label: "كبير", price: 8 }, { label: "صغير", price: 6 }] });
     assert.strictEqual(r3.status, 200);
     menu = await menuOf(s.base, adm.cookie);
     const cat = menu.cats.find(c => c.name === "مشروبات باردة");
     assert.ok(cat && CAT_RE.test(cat.id), "custom category created with cat- id");
     assert.ok(menu.items[2].cat === cat.id, "item points at the new category");
     /* same name again -> reuse, no duplicate */
-    const r4 = await addItem(s.base, adm.cookie, { name: "برتقال", newCat: "مشروبات باردة", tiers: [{ price: 7 }] });
+    const r4 = await addItem(s.base, adm.cookie, { name: "برتقال", nameEn: "Orange", newCat: "مشروبات باردة", tiers: [{ price: 7 }] });
     assert.strictEqual(r4.status, 200);
     menu = await menuOf(s.base, adm.cookie);
     assert.strictEqual(menu.cats.filter(c => c.name === "مشروبات باردة").length, 1, "category name is reused, not duplicated");
     assert.ok(menu.items[3].cat === cat.id, "reused category id");
     /* built-in category name maps onto the built-in id */
-    const r5 = await addItem(s.base, adm.cookie, { name: "شاي أخضر", newCat: "أنواع الشاي", tiers: [{ price: 5 }] });
+    const r5 = await addItem(s.base, adm.cookie, { name: "شاي أخضر", nameEn: "Green Tea", newCat: "أنواع الشاي", tiers: [{ price: 5 }] });
     assert.strictEqual(r5.status, 200);
     menu = await menuOf(s.base, adm.cookie);
     assert.ok(menu.items[4].cat === "teas", "built-in name maps to teas id");
@@ -242,12 +259,15 @@ test("menu: RBAC — cashier 403, anonymous 401; built-in ids unreachable", asyn
   const s = await startServer(); t.after(() => rmSafe(s.dir));
   try {
     const adm = await adminLogin(s.base);
-    const r = await addItem(s.base, adm.cookie, { name: "عنصر", cat: "teas", tiers: [{ price: 1 }] });
+    const r = await addItem(s.base, adm.cookie, { name: "عنصر", nameEn: "Test Item", cat: "teas", tiers: [{ price: 1 }] });
     const id = r.json.id;
     const cash = await cashierCookie(s);
     assert.strictEqual((await addItem(s.base, cash, { name: "x", cat: "teas", tiers: [{ price: 1 }] })).status, 403, "cashier cannot add");
     assert.strictEqual((await delItem(s.base, cash, { id })).status, 403, "cashier cannot delete");
     assert.strictEqual((await call(s.base, "/api/admin/menu", { method: "POST", body: { name: "x", cat: "teas", tiers: [{ price: 1 }] } })).status, 401, "anonymous cannot add");
+    const noEn = await addItem(s.base, adm.cookie, { name: "بلا إنجليزي", cat: "teas", tiers: [{ price: 1 }] });
+    assert.strictEqual(noEn.status, 400);
+    assert.strictEqual(noEn.json.error, "nameEn", "nameEn mandatory at creation");
     /* built-in item ids can never be updated or deleted through the menu routes */
     assert.strictEqual((await addItem(s.base, adm.cookie, { id: "tea-jassar", name: "اختراق", cat: "teas", tiers: [{ price: 1 }] })).status, 400, "update of built-in id rejected");
     assert.strictEqual((await delItem(s.base, adm.cookie, { id: "tea-jassar" })).status, 400, "delete of built-in id rejected");
@@ -263,7 +283,7 @@ test("menu: update lifecycle — edit fields, move category, prune empty custom 
   const s = await startServer(); t.after(() => rmSafe(s.dir));
   try {
     const adm = await adminLogin(s.base);
-    const r = await addItem(s.base, adm.cookie, { name: "قزاز", newCat: "مشروبات باردة", tiers: [{ label: "كبير", price: 7 }, { label: "صغير", price: 6 }] });
+    const r = await addItem(s.base, adm.cookie, { name: "قزاز", nameEn: "Glass Tea", newCat: "مشروبات باردة", tiers: [{ label: "كبير", price: 7 }, { label: "صغير", price: 6 }] });
     const id = r.json.id;
     let menu = await menuOf(s.base, adm.cookie);
     const catId = menu.cats[0].id;
@@ -273,8 +293,13 @@ test("menu: update lifecycle — edit fields, move category, prune empty custom 
     assert.ok(u.json.id === id, "update returns the same id");
     menu = await menuOf(s.base, adm.cookie);
     assert.ok(menu.items.length === 1 && menu.items[0].name === "قزاز كبير" && menu.items[0].cat === "teas", "fields updated");
+    assert.ok(menu.items[0].nameEn === "Glass Tea", "omitted nameEn is kept (the API cannot strip it)");
     assert.ok(menu.items[0].variants && menu.items[0].variants.length === 1 && menu.items[0].variants[0].price === 8, "tiers replaced");
     assert.strictEqual(menu.cats.length, 0, "custom cat pruned once it holds no items");
+    const u2 = await addItem(s.base, adm.cookie, { id, nameEn: "Glass (Large)", name: "قزاز كبير", cat: "teas", tiers: [{ label: "كبير", price: 8 }] });
+    assert.strictEqual(u2.status, 200);
+    menu = await menuOf(s.base, adm.cookie);
+    assert.ok(menu.items[0].nameEn === "Glass (Large)", "provided nameEn replaces the stored one");
     /* unknown id -> 404 */
     assert.strictEqual((await addItem(s.base, adm.cookie, { id: "cx-bbbbbbbb", name: "x", cat: "teas", tiers: [{ price: 1 }] })).status, 404, "update of unknown id -> 404");
   } finally { await s.stop(); }
@@ -284,7 +309,7 @@ test("menu: delete lifecycle + audit rows for add/update/delete", async t => {
   const s = await startServer(); t.after(() => rmSafe(s.dir));
   try {
     const adm = await adminLogin(s.base);
-    const r = await addItem(s.base, adm.cookie, { name: "عنصر للتجربة", cat: "puff", tiers: [{ price: 3 }] });
+    const r = await addItem(s.base, adm.cookie, { name: "عنصر للتجربة", nameEn: "Test Item", cat: "puff", tiers: [{ price: 3 }] });
     const id = r.json.id;
     await addItem(s.base, adm.cookie, { id, name: "عنصر معدّل", cat: "puff", tiers: [{ price: 4 }] });
     const d = await delItem(s.base, adm.cookie, { id });
@@ -310,12 +335,12 @@ test("menu: caps — 200 items / 20 custom categories rejected with fixed labels
     resetTotpReplay(s.dir);
     const a2 = await adminLogin(s.base);
     assert.strictEqual(a2.status, 200);
-    const over = await addItem(s.base, a2.cookie, { name: "عنصر 201", cat: "teas", tiers: [{ price: 1 }] });
+    const over = await addItem(s.base, a2.cookie, { name: "عنصر 201", nameEn: "Over Cap", cat: "teas", tiers: [{ price: 1 }] });
     assert.strictEqual(over.status, 400);
     assert.strictEqual(over.json.error, "cap", "item cap label");
     /* seed the category cap */
     seedMenu(s.dir, { items: [], cats: Array.from({ length: 20 }, (_, i) => ({ id: "cat-" + i.toString(16).padStart(8, "0"), name: "ف" + i })) });
-    const overCat = await addItem(s.base, a2.cookie, { name: "عنصر", newCat: "فئة 21", tiers: [{ price: 1 }] });
+    const overCat = await addItem(s.base, a2.cookie, { name: "عنصر", nameEn: "Cat Item", newCat: "فئة 21", tiers: [{ price: 1 }] });
     assert.strictEqual(overCat.status, 400);
     assert.strictEqual(overCat.json.error, "catCap", "category cap label");
   } finally { await s.stop(); }
@@ -353,11 +378,13 @@ test("menu: console contract — tab, section, endpoints referenced; CSP discipl
     assert.ok(page.body.includes('data-sec="menu"'), "menu tab exists");
     assert.ok(page.body.includes('id="sec-menu"'), "menu section exists");
     assert.ok(page.body.includes('id="mn-f"') && page.body.includes('id="mn-t"'), "menu form + table exist");
+    assert.ok(page.body.includes('id="mn-name-en"'), "English name field exists");
     assert.ok(!/\son(click|change|submit|load|error|input|focus|blur)\s*=/i.test(page.body), "no inline event handlers (CSP)");
     assert.ok(!/\son\w+\s*=/i.test(page.body.replace(/<script[^>]*><\/script>/g, "")), "no inline handlers of any kind");
     const js = await text(s.base, "/admin/admin.js", adm.cookie);
     assert.ok(js.body.includes("/api/admin/menu"), "admin.js references the create/update endpoint");
     assert.ok(js.body.includes("/api/admin/menu/delete"), "admin.js references the delete endpoint");
+    assert.ok(js.body.includes("nameEn"), "admin.js submits and renders nameEn");
     const css = await text(s.base, "/admin/admin.css", adm.cookie);
     assert.ok(css.body.includes(".tier-row"), "tier-row styling shipped");
   } finally { await s.stop(); }

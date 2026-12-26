@@ -23,6 +23,11 @@ const crypto = require("crypto");
 
 /* control chars + HTML text/attribute breakers (innerHTML sinks in js/app.js + admin.js) */
 const BAD = /[\x00-\x1f\x7f-\x9f<>"'`]/;
+/* nameEn relaxes the apostrophe ONLY: English transliterations legitimately carry it (the
+ * built-in menu already translates زعتر as "Za'atar"), and every current sink renders names
+ * as text nodes, double-quoted aria-labels, or through esc() — ' is inert in all of them.
+ * The Arabic name keeps the strict set (no legitimate apostrophe use there). */
+const BAD_EN = /[\x00-\x1f\x7f-\x9f<>"`]/;
 const ID_RE = /^cx-[0-9a-f]{8}$/;
 const CAT_ID_RE = /^cat-[0-9a-f]{8}$/;
 /* built-in categories — mirror js/data.js CATEGORIES (keep in sync when the menu changes) */
@@ -49,10 +54,10 @@ function pruneCats(cats, items) {
 }
 
 /* trimmed string within bounds and free of BAD chars; null when invalid */
-function text(v, max) {
+function text(v, max, bad) {
   if (typeof v !== "string") return null;
   const t = v.trim();
-  if (!t.length || t.length > max || BAD.test(t)) return null;
+  if (!t || t.length > max || (bad || BAD).test(t)) return null;
   return t;
 }
 
@@ -78,11 +83,22 @@ function resolveCat(b, cur) {
   return { ok: false, err: "cat" };
 }
 
-function validateMenuItem(b, cur) {
+function validateMenuItem(b, cur, opts) {
+  opts = opts || {};
   if (!b || typeof b !== "object" || Array.isArray(b)) return { ok: false, err: "item" };
   cur = menuState(cur);
   const name = text(b.name, LIMITS.name);
   if (!name) return { ok: false, err: "name" };
+  /* English name (js/data.js i18n convention — the cashier resolver falls back to Arabic when
+   * it is missing). Mandatory at creation (opts.requireEn, set by the server when no id is
+   * present); optional at update, where the route keeps the stored value if omitted, so the
+   * API can never strip an existing English name. */
+  let nameEn = null;
+  if (b.nameEn != null && b.nameEn !== "") {
+    nameEn = text(b.nameEn, LIMITS.name, BAD_EN);
+    if (!nameEn) return { ok: false, err: "nameEn" };
+  }
+  if (opts.requireEn && !nameEn) return { ok: false, err: "nameEn" };
   let sub = "";
   if (b.sub != null && b.sub !== "") {
     sub = text(b.sub, LIMITS.sub);
@@ -91,6 +107,7 @@ function validateMenuItem(b, cur) {
   const cat = resolveCat(b, cur);
   if (!cat.ok) return cat;
   const item = { cat: cat.catId, name: name };
+  if (nameEn) item.nameEn = nameEn;
   if (sub) item.sub = sub;
   /* free/addon item: no prices (mirrors the addons in js/data.js) */
   if (b.free === true) { item.free = true; return { ok: true, item: item, newCatName: cat.newCatName }; }

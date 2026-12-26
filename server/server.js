@@ -339,14 +339,17 @@ http.createServer(async(req,res)=>{try{
   if(p==='/api/admin/menu'&&m==='POST'){
     if(!admin)return send(res,403,{});
     const cur=menuKv();
-    const v=M.validateMenuItem(b,cur);
+    const creating=b.id==null; // English name (nameEn) is mandatory at creation — i18n convention
+    const v=M.validateMenuItem(b,cur,{requireEn:creating});
     if(!v.ok)return send(res,400,{error:v.err});
     let items=cur.items,cats=cur.cats,id=null;
     if(b.id!=null){ // update: id must be a custom cx- id that exists (built-ins are unreachable)
       if(typeof b.id!=='string'||!M.ID_RE.test(b.id))return send(res,400,{error:'id'});
       const ix=items.findIndex(x=>x&&x.id===b.id);
       if(ix<0)return send(res,404,{});
+      const old=items[ix];
       id=b.id;v.item.id=id;
+      if(v.item.nameEn==null&&typeof old.nameEn==='string'&&old.nameEn)v.item.nameEn=old.nameEn; // omitted -> keep stored (the API cannot strip an existing English name)
       items=items.slice();items[ix]=v.item;
     }else{
       if(items.length>=M.LIMITS.items)return send(res,400,{error:'cap'});
